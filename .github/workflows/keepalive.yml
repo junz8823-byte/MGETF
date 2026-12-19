@@ -1,0 +1,24 @@
+name: Keepalive Scheduled Workflows
+
+on:
+  schedule:
+    # 1st and 15th of every month at 01:13 UTC to prevent GitHub 60-day cron suspension
+    - cron: "13 1 1,15 * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  keepalive:
+    name: Re-enable Scheduled Workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Keep daily-pipeline and keepalive workflows active
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow enable daily-pipeline.yml
+          gh workflow enable keepalive.yml

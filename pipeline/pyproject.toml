@@ -1,0 +1,40 @@
+[project]
+name = "mgetf-pipeline"
+version = "2.0.1"
+description = "MGETF offline US ETF analytics, macro, news, and snapshot export pipeline"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.10",
+    "pandas>=2.2",
+    "numpy>=2.0",
+    "yfinance>=0.2.58",
+    "curl_cffi>=0.17",
+    "exchange_calendars>=4.5",
+    "feedparser>=6.0",
+    "beautifulsoup4>=4.12",
+    "lxml>=5.3",
+    "google-genai>=1.0",
+    "jsonschema>=4.23",
+    "httpx>=0.28",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]

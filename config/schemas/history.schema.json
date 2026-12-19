@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MGETF 1Y History Group Contract (v2.0.1)",
+  "$defs": {
+    "HistorySeries": {
+      "additionalProperties": false,
+      "properties": {
+        "close": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Close",
+          "type": "array"
+        },
+        "ma200": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Ma200",
+          "type": "array"
+        },
+        "volume": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Volume",
+          "type": "array"
+        },
+        "high_52w": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "High 52W"
+        }
+      },
+      "required": [
+        "close",
+        "ma200",
+        "volume",
+        "high_52w"
+      ],
+      "title": "HistorySeries",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "group": {
+      "enum": [
+        "us_broad",
+        "us_sectors",
+        "factors_dividend",
+        "fixed_income",
+        "commodities_fx",
+        "global_intl",
+        "us_subsectors",
+        "themes_crypto",
+        "watchlist_extra"
+      ],
+      "title": "Group",
+      "type": "string"
+    },
+    "as_of_date": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "title": "As Of Date",
+      "type": "string"
+    },
+    "dates": {
+      "items": {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+        "type": "string"
+      },
+      "maxItems": 252,
+      "minItems": 1,
+      "title": "Dates",
+      "type": "array"
+    },
+    "series": {
+      "additionalProperties": {
+        "$ref": "#/$defs/HistorySeries"
+      },
+      "title": "Series",
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "group",
+    "as_of_date",
+    "dates",
+    "series"
+  ],
+  "type": "object"
+}

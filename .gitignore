@@ -1,0 +1,28 @@
+# Generated runtime data & web build artifacts
+web/public/data/
+web/dist/
+web/node_modules/
+
+# Python virtualenvs & caches
+pipeline/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

@@ -1,0 +1,1788 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MGETF Daily Snapshot Contract (v2.0.1)",
+  "$defs": {
+    "AiBrief": {
+      "additionalProperties": false,
+      "properties": {
+        "is_fallback": {
+          "title": "Is Fallback",
+          "type": "boolean"
+        },
+        "market_bullets": {
+          "items": {
+            "$ref": "#/$defs/AiBullet"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Market Bullets",
+          "type": "array"
+        },
+        "macro_commentary": {
+          "minLength": 1,
+          "title": "Macro Commentary",
+          "type": "string"
+        },
+        "disclaimer": {
+          "minLength": 1,
+          "title": "Disclaimer",
+          "type": "string"
+        }
+      },
+      "required": [
+        "is_fallback",
+        "market_bullets",
+        "macro_commentary",
+        "disclaimer"
+      ],
+      "title": "AiBrief",
+      "type": "object"
+    },
+    "AiBullet": {
+      "additionalProperties": false,
+      "properties": {
+        "tag": {
+          "enum": [
+            "regime",
+            "sector",
+            "theme",
+            "macro",
+            "anomaly",
+            "risk"
+          ],
+          "title": "Tag",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "tickers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tickers",
+          "type": "array"
+        },
+        "evidence_news_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence News Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "tag",
+        "text",
+        "tickers",
+        "evidence_news_ids"
+      ],
+      "title": "AiBullet",
+      "type": "object"
+    },
+    "AiHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "fallback_model",
+            "fallback_template_no_key",
+            "fallback_template_error"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "model": {
+          "description": "Active Gemini model name or 'template'",
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "model"
+      ],
+      "title": "AiHealth",
+      "type": "object"
+    },
+    "AuxFlows": {
+      "additionalProperties": false,
+      "properties": {
+        "ici_weekly": {
+          "$ref": "#/$defs/IciWeeklyFlow"
+        },
+        "farside": {
+          "$ref": "#/$defs/FarsideFlow"
+        }
+      },
+      "required": [
+        "ici_weekly",
+        "farside"
+      ],
+      "title": "AuxFlows",
+      "type": "object"
+    },
+    "DataHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "overall": {
+          "enum": [
+            "healthy",
+            "zero_key_ok",
+            "degraded"
+          ],
+          "title": "Overall",
+          "type": "string"
+        },
+        "quotes": {
+          "$ref": "#/$defs/QuotesHealth"
+        },
+        "macro": {
+          "$ref": "#/$defs/MacroHealth"
+        },
+        "flows_ici": {
+          "$ref": "#/$defs/IciFlowHealth"
+        },
+        "flows_farside": {
+          "$ref": "#/$defs/FarsideFlowHealth"
+        },
+        "news": {
+          "$ref": "#/$defs/NewsHealth"
+        },
+        "ai": {
+          "$ref": "#/$defs/AiHealth"
+        }
+      },
+      "required": [
+        "overall",
+        "quotes",
+        "macro",
+        "flows_ici",
+        "flows_farside",
+        "news",
+        "ai"
+      ],
+      "title": "DataHealth",
+      "type": "object"
+    },
+    "EtfSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "ticker": {
+          "maxLength": 16,
+          "minLength": 1,
+          "title": "Ticker",
+          "type": "string"
+        },
+        "name_zh": {
+          "minLength": 1,
+          "title": "Name Zh",
+          "type": "string"
+        },
+        "asset_type": {
+          "const": "etf",
+          "default": "etf",
+          "title": "Asset Type",
+          "type": "string"
+        },
+        "pool": {
+          "enum": [
+            "core",
+            "watchlist_extra"
+          ],
+          "title": "Pool",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "us_broad",
+            "us_sectors",
+            "factors_dividend",
+            "fixed_income",
+            "commodities_fx",
+            "global_intl",
+            "us_subsectors",
+            "themes_crypto"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "rrg_group": {
+          "anyOf": [
+            {
+              "enum": [
+                "sectors",
+                "style_breadth",
+                "macro_assets",
+                "global_intl",
+                "us_subsectors",
+                "themes_crypto"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rrg Group"
+        },
+        "history_group": {
+          "enum": [
+            "us_broad",
+            "us_sectors",
+            "factors_dividend",
+            "fixed_income",
+            "commodities_fx",
+            "global_intl",
+            "us_subsectors",
+            "themes_crypto",
+            "watchlist_extra"
+          ],
+          "title": "History Group",
+          "type": "string"
+        },
+        "flags": {
+          "items": {
+            "enum": [
+              "benchmark",
+              "high_dividend",
+              "covered_call_income",
+              "ultra_low_vol_cash",
+              "credit_risk_anchor",
+              "low_vol_credit",
+              "commodity_futures",
+              "fx_low_vol",
+              "crypto_spot",
+              "crypto_equity",
+              "short_history",
+              "stale",
+              "delisted_or_suspended"
+            ],
+            "type": "string"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "as_of_date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "As Of Date",
+          "type": "string"
+        },
+        "price": {
+          "exclusiveMinimum": 0.0,
+          "title": "Price",
+          "type": "number"
+        },
+        "ret": {
+          "$ref": "#/$defs/ReturnMetrics"
+        },
+        "valuation": {
+          "$ref": "#/$defs/ValuationMetrics"
+        },
+        "volume_flow": {
+          "$ref": "#/$defs/VolumeFlowMetrics"
+        },
+        "rrg": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RrgData"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ticker",
+        "name_zh",
+        "pool",
+        "category",
+        "rrg_group",
+        "history_group",
+        "flags",
+        "as_of_date",
+        "price",
+        "ret",
+        "valuation",
+        "volume_flow",
+        "rrg"
+      ],
+      "title": "EtfSnapshot",
+      "type": "object"
+    },
+    "FarsideAssetFlow": {
+      "additionalProperties": false,
+      "properties": {
+        "flow_1d": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Flow 1D"
+        },
+        "flow_5d": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Flow 5D"
+        },
+        "top_funds": {
+          "items": {
+            "$ref": "#/$defs/FarsideFundItem"
+          },
+          "title": "Top Funds",
+          "type": "array"
+        },
+        "series_10d": {
+          "items": {
+            "$ref": "#/$defs/FarsideDailyPoint"
+          },
+          "maxItems": 15,
+          "title": "Series 10D",
+          "type": "array"
+        }
+      },
+      "required": [
+        "flow_1d",
+        "flow_5d",
+        "top_funds",
+        "series_10d"
+      ],
+      "title": "FarsideAssetFlow",
+      "type": "object"
+    },
+    "FarsideDailyPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Date",
+          "type": "string"
+        },
+        "total": {
+          "title": "Total",
+          "type": "number"
+        }
+      },
+      "required": [
+        "date",
+        "total"
+      ],
+      "title": "FarsideDailyPoint",
+      "type": "object"
+    },
+    "FarsideFlow": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "stale",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "flow_as_of_date": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Flow As Of Date"
+        },
+        "unit": {
+          "const": "USD_M",
+          "default": "USD_M",
+          "title": "Unit",
+          "type": "string"
+        },
+        "btc": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FarsideAssetFlow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "eth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FarsideAssetFlow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "flow_as_of_date",
+        "btc",
+        "eth"
+      ],
+      "title": "FarsideFlow",
+      "type": "object"
+    },
+    "FarsideFlowHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "stale",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "flow_as_of_date": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Flow As Of Date"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "FarsideFlowHealth",
+      "type": "object"
+    },
+    "FarsideFundItem": {
+      "additionalProperties": false,
+      "properties": {
+        "ticker": {
+          "maxLength": 16,
+          "minLength": 1,
+          "title": "Ticker",
+          "type": "string"
+        },
+        "flow_1d": {
+          "title": "Flow 1D",
+          "type": "number"
+        }
+      },
+      "required": [
+        "ticker",
+        "flow_1d"
+      ],
+      "title": "FarsideFundItem",
+      "type": "object"
+    },
+    "IciFlowBreakdown": {
+      "additionalProperties": false,
+      "properties": {
+        "week_ending": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Week Ending",
+          "type": "string"
+        },
+        "equity_domestic": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Equity Domestic"
+        },
+        "equity_world": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Equity World"
+        },
+        "bond_taxable": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bond Taxable"
+        },
+        "bond_muni": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Bond Muni"
+        },
+        "commodity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Commodity"
+        },
+        "hybrid": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hybrid"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total"
+        }
+      },
+      "required": [
+        "week_ending",
+        "equity_domestic",
+        "equity_world",
+        "bond_taxable",
+        "bond_muni",
+        "commodity",
+        "hybrid",
+        "total"
+      ],
+      "title": "IciFlowBreakdown",
+      "type": "object"
+    },
+    "IciFlowHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "stale",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "week_ending": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Week Ending"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "IciFlowHealth",
+      "type": "object"
+    },
+    "IciWeeklyFlow": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "stale",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "week_ending": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Week Ending"
+        },
+        "unit": {
+          "const": "USD_M",
+          "default": "USD_M",
+          "title": "Unit",
+          "type": "string"
+        },
+        "latest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IciFlowBreakdown"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "history_4w": {
+          "items": {
+            "$ref": "#/$defs/IciFlowBreakdown"
+          },
+          "maxItems": 8,
+          "title": "History 4W",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "week_ending",
+        "latest",
+        "history_4w"
+      ],
+      "title": "IciWeeklyFlow",
+      "type": "object"
+    },
+    "MacroHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "zero_key_treasury",
+            "partial_proxy",
+            "stale"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "fred",
+            "us_treasury",
+            "yahoo_proxy",
+            "mixed",
+            "cache"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "source"
+      ],
+      "title": "MacroHealth",
+      "type": "object"
+    },
+    "MacroSeriesItem": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "enum": [
+            "dgs10",
+            "dgs2",
+            "t10y2y",
+            "dfii10",
+            "t10yie",
+            "hy_oas",
+            "nfci"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "fred_id": {
+          "minLength": 1,
+          "title": "Fred Id",
+          "type": "string"
+        },
+        "name_zh": {
+          "minLength": 1,
+          "title": "Name Zh",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "unit": {
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        },
+        "chg_5d": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chg 5D"
+        },
+        "chg_20d": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chg 20D"
+        },
+        "obs_date": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Obs Date"
+        },
+        "source": {
+          "enum": [
+            "fred",
+            "us_treasury",
+            "etf_proxy",
+            "yahoo_proxy",
+            "none"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "is_proxy": {
+          "default": false,
+          "title": "Is Proxy",
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "stale",
+            "unavailable_no_key",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "fred_id",
+        "name_zh",
+        "unit",
+        "source",
+        "status"
+      ],
+      "title": "MacroSeriesItem",
+      "type": "object"
+    },
+    "MarketRegime": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "enum": [
+            "risk_on",
+            "risk_off",
+            "cautious",
+            "mixed"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "summary_tag": {
+          "minLength": 1,
+          "title": "Summary Tag",
+          "type": "string"
+        },
+        "score": {
+          "$ref": "#/$defs/RegimeScoreDetail"
+        },
+        "spread_10y_3m_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spread 10Y 3M Pct"
+        },
+        "indices": {
+          "items": {
+            "$ref": "#/$defs/SpotIndexItem"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Indices",
+          "type": "array"
+        },
+        "macro_series": {
+          "items": {
+            "$ref": "#/$defs/MacroSeriesItem"
+          },
+          "maxItems": 7,
+          "minItems": 7,
+          "title": "Macro Series",
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "summary_tag",
+        "score",
+        "indices",
+        "macro_series"
+      ],
+      "title": "MarketRegime",
+      "type": "object"
+    },
+    "NewsHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "zero_key_rss",
+            "partial",
+            "empty"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "sources",
+        "count"
+      ],
+      "title": "NewsHealth",
+      "type": "object"
+    },
+    "NewsItem": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^N\\d+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "tickers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tickers",
+          "type": "array"
+        },
+        "title_zh": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title Zh"
+        },
+        "title_en": {
+          "minLength": 1,
+          "title": "Title En",
+          "type": "string"
+        },
+        "summary_zh": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Summary Zh"
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "none"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "provider": {
+          "enum": [
+            "finnhub",
+            "yahoo_news",
+            "cnbc_rss",
+            "google_news_rss"
+          ],
+          "title": "Provider",
+          "type": "string"
+        },
+        "requires_proxy": {
+          "title": "Requires Proxy",
+          "type": "boolean"
+        },
+        "published_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Published At",
+          "type": "string"
+        },
+        "url": {
+          "pattern": "^https?://.+",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tickers",
+        "title_zh",
+        "title_en",
+        "summary_zh",
+        "confidence",
+        "source",
+        "provider",
+        "requires_proxy",
+        "published_at",
+        "url"
+      ],
+      "title": "NewsItem",
+      "type": "object"
+    },
+    "QuotesHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "partial_stale"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "coverage": {
+          "pattern": "^\\d+/\\d+$",
+          "title": "Coverage",
+          "type": "string"
+        },
+        "core_fresh": {
+          "maximum": 120,
+          "minimum": 0,
+          "title": "Core Fresh",
+          "type": "integer"
+        },
+        "core_total": {
+          "default": 120,
+          "minimum": 1,
+          "title": "Core Total",
+          "type": "integer"
+        },
+        "source": {
+          "const": "yfinance",
+          "default": "yfinance",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "coverage",
+        "core_fresh"
+      ],
+      "title": "QuotesHealth",
+      "type": "object"
+    },
+    "RegimeScoreDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "spy": {
+          "enum": [
+            -1,
+            0,
+            1
+          ],
+          "title": "Spy",
+          "type": "integer"
+        },
+        "qqq_vs_xlp": {
+          "enum": [
+            -1,
+            0,
+            1
+          ],
+          "title": "Qqq Vs Xlp",
+          "type": "integer"
+        },
+        "iwm": {
+          "enum": [
+            -1,
+            0,
+            1
+          ],
+          "title": "Iwm",
+          "type": "integer"
+        },
+        "vix": {
+          "enum": [
+            -1,
+            0,
+            1
+          ],
+          "title": "Vix",
+          "type": "integer"
+        },
+        "hyg_vs_ief": {
+          "enum": [
+            -1,
+            0,
+            1
+          ],
+          "title": "Hyg Vs Ief",
+          "type": "integer"
+        },
+        "total": {
+          "maximum": 5,
+          "minimum": -5,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "spy",
+        "qqq_vs_xlp",
+        "iwm",
+        "vix",
+        "hyg_vs_ief",
+        "total"
+      ],
+      "title": "RegimeScoreDetail",
+      "type": "object"
+    },
+    "ReturnMetrics": {
+      "additionalProperties": false,
+      "description": "Multi-horizon percentage returns (e.g. 1.42 represents +1.42%), rounded to 2 decimals.",
+      "properties": {
+        "1d": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "1D"
+        },
+        "5d": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "5D"
+        },
+        "1m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "1M"
+        },
+        "3m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "3M"
+        },
+        "ytd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ytd"
+        },
+        "1y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "1Y"
+        }
+      },
+      "required": [
+        "1d",
+        "5d",
+        "1m",
+        "3m",
+        "ytd",
+        "1y"
+      ],
+      "title": "ReturnMetrics",
+      "type": "object"
+    },
+    "RrgData": {
+      "additionalProperties": false,
+      "properties": {
+        "rrg_eligible": {
+          "title": "Rrg Eligible",
+          "type": "boolean"
+        },
+        "is_partial_week": {
+          "title": "Is Partial Week",
+          "type": "boolean"
+        },
+        "quadrant": {
+          "anyOf": [
+            {
+              "enum": [
+                "leading",
+                "weakening",
+                "lagging",
+                "improving"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quadrant"
+        },
+        "prev_quadrant": {
+          "anyOf": [
+            {
+              "enum": [
+                "leading",
+                "weakening",
+                "lagging",
+                "improving"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Prev Quadrant"
+        },
+        "tail": {
+          "items": {
+            "$ref": "#/$defs/RrgPoint"
+          },
+          "maxItems": 8,
+          "title": "Tail",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rrg_eligible",
+        "is_partial_week",
+        "quadrant",
+        "prev_quadrant",
+        "tail"
+      ],
+      "title": "RrgData",
+      "type": "object"
+    },
+    "RrgPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "d": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "D",
+          "type": "string"
+        },
+        "rs": {
+          "exclusiveMinimum": 0.0,
+          "title": "Rs",
+          "type": "number"
+        },
+        "mom": {
+          "exclusiveMinimum": 0.0,
+          "title": "Mom",
+          "type": "number"
+        }
+      },
+      "required": [
+        "d",
+        "rs",
+        "mom"
+      ],
+      "title": "RrgPoint",
+      "type": "object"
+    },
+    "SnapshotMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "as_of_date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "As Of Date",
+          "type": "string"
+        },
+        "generated_at": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "build_hash": {
+          "maxLength": 64,
+          "minLength": 6,
+          "pattern": "^[a-f0-9]+$",
+          "title": "Build Hash",
+          "type": "string"
+        },
+        "market_session": {
+          "enum": [
+            "regular",
+            "early_close"
+          ],
+          "title": "Market Session",
+          "type": "string"
+        },
+        "calendar_flags": {
+          "items": {
+            "enum": [
+              "early_close",
+              "quad_witching"
+            ],
+            "type": "string"
+          },
+          "title": "Calendar Flags",
+          "type": "array"
+        },
+        "stale_tickers": {
+          "items": {
+            "$ref": "#/$defs/StaleTickerItem"
+          },
+          "title": "Stale Tickers",
+          "type": "array"
+        },
+        "data_health": {
+          "$ref": "#/$defs/DataHealth"
+        }
+      },
+      "required": [
+        "schema_version",
+        "as_of_date",
+        "generated_at",
+        "build_hash",
+        "market_session",
+        "calendar_flags",
+        "stale_tickers",
+        "data_health"
+      ],
+      "title": "SnapshotMeta",
+      "type": "object"
+    },
+    "SpotIndexItem": {
+      "additionalProperties": false,
+      "properties": {
+        "ticker": {
+          "enum": [
+            "^VIX",
+            "^TNX",
+            "^IRX"
+          ],
+          "title": "Ticker",
+          "type": "string"
+        },
+        "name_zh": {
+          "minLength": 1,
+          "title": "Name Zh",
+          "type": "string"
+        },
+        "asset_type": {
+          "const": "index",
+          "default": "index",
+          "title": "Asset Type",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "chg_abs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chg Abs"
+        },
+        "chg_bp": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chg Bp"
+        },
+        "chg_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chg Pct"
+        },
+        "level_zone": {
+          "enum": [
+            "calm",
+            "normal",
+            "elevated",
+            "panic",
+            "neutral"
+          ],
+          "title": "Level Zone",
+          "type": "string"
+        },
+        "as_of_date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "As Of Date",
+          "type": "string"
+        },
+        "is_stale": {
+          "default": false,
+          "title": "Is Stale",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ticker",
+        "name_zh",
+        "level_zone",
+        "as_of_date"
+      ],
+      "title": "SpotIndexItem",
+      "type": "object"
+    },
+    "StaleTickerItem": {
+      "additionalProperties": false,
+      "properties": {
+        "ticker": {
+          "maxLength": 16,
+          "minLength": 1,
+          "title": "Ticker",
+          "type": "string"
+        },
+        "pool": {
+          "enum": [
+            "core",
+            "watchlist_extra",
+            "index"
+          ],
+          "title": "Pool",
+          "type": "string"
+        },
+        "as_of_date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "As Of Date",
+          "type": "string"
+        },
+        "stale_days": {
+          "minimum": 1,
+          "title": "Stale Days",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ticker",
+        "pool",
+        "as_of_date",
+        "stale_days"
+      ],
+      "title": "StaleTickerItem",
+      "type": "object"
+    },
+    "ValuationMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "dd_52w": {
+          "anyOf": [
+            {
+              "maximum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "52-week drawdown in percentage points (<= 0.0, e.g. -3.12 means -3.12%)",
+          "title": "Dd 52W"
+        },
+        "is_partial_52w": {
+          "title": "Is Partial 52W",
+          "type": "boolean"
+        },
+        "pos_52w": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Position within 52-week high/low range in [0.0, 1.0]",
+          "title": "Pos 52W"
+        },
+        "ma200_dev": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Percentage deviation from 200-day SMA (e.g. 9.45 means +9.45%), null if <200d",
+          "title": "Ma200 Dev"
+        },
+        "trend_state": {
+          "enum": [
+            "bull",
+            "bear",
+            "neutral",
+            "insufficient"
+          ],
+          "title": "Trend State",
+          "type": "string"
+        },
+        "rsi_14": {
+          "anyOf": [
+            {
+              "maximum": 100.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rsi 14"
+        },
+        "rsi_zone": {
+          "anyOf": [
+            {
+              "enum": [
+                "overbought",
+                "oversold",
+                "normal"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rsi Zone"
+        }
+      },
+      "required": [
+        "dd_52w",
+        "is_partial_52w",
+        "pos_52w",
+        "ma200_dev",
+        "trend_state",
+        "rsi_14",
+        "rsi_zone"
+      ],
+      "title": "ValuationMetrics",
+      "type": "object"
+    },
+    "VolumeFlowMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "dollar_vol": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dollar Vol"
+        },
+        "rvol": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rvol"
+        },
+        "rel_rvol": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rel Rvol"
+        },
+        "clv_gap": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Clv Gap"
+        },
+        "z_ret": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Z Ret"
+        },
+        "anomaly_score": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Anomaly Score"
+        },
+        "anomaly_level": {
+          "enum": [
+            "strong_anomaly",
+            "extreme_move",
+            "heavy_turnover",
+            "none"
+          ],
+          "title": "Anomaly Level",
+          "type": "string"
+        },
+        "volume_action": {
+          "enum": [
+            "breakout_buy",
+            "fade_high",
+            "heavy_sell",
+            "dip_absorb",
+            "neutral"
+          ],
+          "title": "Volume Action",
+          "type": "string"
+        },
+        "flow_5d": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Flow 5D"
+        }
+      },
+      "required": [
+        "dollar_vol",
+        "rvol",
+        "rel_rvol",
+        "clv_gap",
+        "z_ret",
+        "anomaly_score",
+        "anomaly_level",
+        "volume_action",
+        "flow_5d"
+      ],
+      "title": "VolumeFlowMetrics",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "meta": {
+      "$ref": "#/$defs/SnapshotMeta"
+    },
+    "market_regime": {
+      "$ref": "#/$defs/MarketRegime"
+    },
+    "ai_brief": {
+      "$ref": "#/$defs/AiBrief"
+    },
+    "etfs": {
+      "items": {
+        "$ref": "#/$defs/EtfSnapshot"
+      },
+      "maxItems": 128,
+      "minItems": 1,
+      "title": "Etfs",
+      "type": "array"
+    },
+    "aux_flows": {
+      "$ref": "#/$defs/AuxFlows"
+    },
+    "news": {
+      "items": {
+        "$ref": "#/$defs/NewsItem"
+      },
+      "title": "News",
+      "type": "array"
+    }
+  },
+  "required": [
+    "meta",
+    "market_regime",
+    "ai_brief",
+    "etfs",
+    "aux_flows",
+    "news"
+  ],
+  "type": "object"
+}

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MGETF Manifest Contract (v2.0.1)",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "description": "SemVer contract version (e.g. 2.0.1)",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "build_hash": {
+      "description": "Content fingerprint for cache busting",
+      "maxLength": 64,
+      "minLength": 6,
+      "pattern": "^[a-f0-9]+$",
+      "title": "Build Hash",
+      "type": "string"
+    },
+    "latest_date": {
+      "description": "Latest available US trade date (YYYY-MM-DD)",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "title": "Latest Date",
+      "type": "string"
+    },
+    "generated_at": {
+      "description": "UTC generation timestamp (ISO 8601)",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "available_dates": {
+      "description": "Rolling <=60 available archive trade dates in descending order",
+      "items": {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+        "type": "string"
+      },
+      "maxItems": 60,
+      "minItems": 1,
+      "title": "Available Dates",
+      "type": "array"
+    },
+    "history_groups": {
+      "description": "All 9 lazy-loadable 1Y history group identifiers",
+      "items": {
+        "enum": [
+          "us_broad",
+          "us_sectors",
+          "factors_dividend",
+          "fixed_income",
+          "commodities_fx",
+          "global_intl",
+          "us_subsectors",
+          "themes_crypto",
+          "watchlist_extra"
+        ],
+        "type": "string"
+      },
+      "maxItems": 9,
+      "minItems": 9,
+      "title": "History Groups",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "build_hash",
+    "latest_date",
+    "generated_at",
+    "available_dates",
+    "history_groups"
+  ],
+  "type": "object"
+}

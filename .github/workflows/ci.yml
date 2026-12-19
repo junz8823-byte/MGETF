@@ -1,0 +1,155 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python-check:
+    name: Python Lint, Schema & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "pipeline/uv.lock"
+
+      - name: Install Python dependencies
+        run: uv sync --locked
+
+      - name: Lint with ruff
+        run: uv run ruff check src tests
+
+      - name: Verify config/schemas zero-drift & web/mock-data contract
+        run: |
+          uv run python - <<'PY'
+          import json
+          from pathlib import Path
+
+          import jsonschema
+
+          from src.export_schemas import SCHEMA_DIR, SCHEMA_TARGETS, build_schema
+          from src.models import (
+              ALL_HISTORY_GROUPS,
+              DailySnapshot,
+              HistoryGroup,
+              Manifest,
+              UniverseConfig,
+          )
+
+          repo_root = Path("..").resolve()
+          config_path = repo_root / "config" / "etfs.json"
+          mock_dir = repo_root / "web" / "mock-data"
+
+          def strict_load(path: Path) -> dict:
+              def _reject_constant(val: str) -> None:
+                  raise ValueError(f"Non-standard JSON constant {val!r} in {path}")
+              return json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_constant)
+
+          # 1. Validate SSOT config/etfs.json
+          UniverseConfig.model_validate(strict_load(config_path))
+
+          # 2. Verify zero schema drift between models.py and config/schemas/*.schema.json
+          validators: dict[str, jsonschema.Draft202012Validator] = {}
+          for filename, (model_cls, title) in SCHEMA_TARGETS.items():
+              schema_path = SCHEMA_DIR / filename
+              assert schema_path.is_file(), f"Missing schema file: {schema_path}"
+              expected = build_schema(model_cls, title)
+              actual = strict_load(schema_path)
+              assert actual == expected, (
+                  f"Schema drift detected in {filename}! "
+                  "Run `cd pipeline && uv run python -m src.export_schemas`."
+              )
+              jsonschema.Draft202012Validator.check_schema(actual)
+              validators[filename] = jsonschema.Draft202012Validator(actual)
+
+          # 3. Validate all web/mock-data fixtures against both JSON Schema and Pydantic v2
+          manifest_data = strict_load(mock_dir / "manifest.json")
+          validators["manifest.schema.json"].validate(manifest_data)
+          manifest = Manifest.model_validate(manifest_data)
+
+          latest_data = strict_load(mock_dir / "latest.json")
+          validators["latest.schema.json"].validate(latest_data)
+          DailySnapshot.model_validate(latest_data)
+
+          archive_files = sorted((mock_dir / "archive").glob("*.json"))
+          assert len(archive_files) >= 1, "web/mock-data/archive/ must contain at least 1 snapshot"
+          for archive_file in archive_files:
+              data = strict_load(archive_file)
+              validators["latest.schema.json"].validate(data)
+              DailySnapshot.model_validate(data)
+
+          history_files = {p.stem: p for p in (mock_dir / "history").glob("*.json")}
+          missing_groups = set(ALL_HISTORY_GROUPS) - set(history_files)
+          assert not missing_groups, f"Missing mock history groups: {sorted(missing_groups)}"
+          for group_name in ALL_HISTORY_GROUPS:
+              data = strict_load(history_files[group_name])
+              validators["history.schema.json"].validate(data)
+              HistoryGroup.model_validate(data)
+
+          print(
+              f"OK: config/etfs.json + 3 schemas zero-drift + web/mock-data "
+              f"(manifest={manifest.latest_date}, archives={len(archive_files)}, "
+              f"history_groups={len(ALL_HISTORY_GROUPS)}) verified."
+          )
+          PY
+
+      - name: Run unit tests
+        run: uv run pytest -v
+
+  web-check:
+    name: Web Typecheck & Clean Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Verify web/mock-data does not pollute web/dist
+        run: |
+          test -f dist/index.html
+          test -f dist/.nojekyll
+          if [ -e dist/data ] || [ -e dist/mock-data ]; then
+            echo "::error::web/dist/ must not contain data/ or mock-data/ during clean build!"
+            exit 1
+          fi
+          echo "OK: web/dist/ built cleanly without mock-data pollution."

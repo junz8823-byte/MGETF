@@ -1,0 +1,118 @@
+name: Deploy Web to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "web/**"
+      - "config/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Share Pages deployment queue with daily-pipeline.yml (do not cancel running deploys)
+concurrency:
+  group: github-pages-deploy
+  queue: max
+
+jobs:
+  build:
+    name: Build Web & Attach Latest Data
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main repository
+        uses: actions/checkout@v7
+
+      - name: Safely probe remote data-state branch
+        id: probe_data_state
+        run: |
+          set +e
+          git ls-remote --exit-code --heads origin data-state >/dev/null 2>&1
+          LS_RC=$?
+          set -e
+          if [ "$LS_RC" -eq 0 ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Remote branch data-state exists (exit 0); will bundle live public_data."
+          elif [ "$LS_RC" -eq 2 ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Remote branch data-state does not exist (exit 2); falling back to web/mock-data for cold-start preview."
+          else
+            echo "::error::git ls-remote failed with exit code ${LS_RC} (transient network/auth/503 error). Aborting so mock-data never overwrites live site!"
+            exit 1
+          fi
+
+      - name: Shallow checkout existing data-state branch
+        if: steps.probe_data_state.outputs.exists == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: data-state
+          path: _data_state
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: web
+        run: npm run typecheck
+
+      - name: Build web bundle
+        working-directory: web
+        env:
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+        run: npm run build
+
+      - name: Overlay data into web/dist/data
+        env:
+          DATA_STATE_EXISTS: ${{ steps.probe_data_state.outputs.exists }}
+        run: |
+          rm -rf web/dist/data
+          mkdir -p web/dist/data
+          if [ "${DATA_STATE_EXISTS}" = "true" ]; then
+            if [ ! -f "_data_state/public_data/manifest.json" ] || [ ! -f "_data_state/public_data/latest.json" ]; then
+              echo "::error::data-state branch exists but public_data/manifest.json or latest.json is missing!"
+              exit 1
+            fi
+            cp -R _data_state/public_data/. web/dist/data/
+            rm -f web/dist/data/.skip_deploy
+            echo "Bundled live data from data-state/public_data/."
+          else
+            cp -R web/mock-data/. web/dist/data/
+            echo "Bundled fallback data from web/mock-data/ (cold start)."
+          fi
+          test -f web/dist/data/manifest.json
+          test -f web/dist/data/latest.json
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

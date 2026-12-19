@@ -1,0 +1,278 @@
+name: Daily Pipeline & Pages Deploy
+
+on:
+  schedule:
+    # Tue-Sat 07:23 BJT = Mon-Fri 23:23 UTC (primary run)
+    - cron: "23 23 * * 1-5"
+    # Tue-Sat 08:37 BJT = Tue-Sat 00:37 UTC (final attempt / targeted backfill)
+    - cron: "37 0 * * 2-6"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Target US trading date (YYYY-MM-DD, optional)"
+        required: false
+        type: string
+        default: ""
+      force:
+        description: "Force full rebuild even if today's snapshot exists"
+        required: false
+        type: boolean
+        default: false
+      skip_ai:
+        description: "Skip Gemini AI summary and use deterministic template"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+# Serialize Pages deployments with queue: max (do not cancel running deploys)
+concurrency:
+  group: github-pages-deploy
+  queue: max
+
+jobs:
+  pipeline-and-build:
+    name: Fetch, Sync data-state & Build Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      should_deploy: ${{ steps.pipeline.outputs.should_deploy }}
+    steps:
+      - name: Checkout main repository
+        uses: actions/checkout@v7
+
+      - name: Safely probe remote data-state branch
+        id: probe_data_state
+        run: |
+          set +e
+          git ls-remote --exit-code --heads origin data-state >/dev/null 2>&1
+          LS_RC=$?
+          set -e
+          if [ "$LS_RC" -eq 0 ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Remote branch data-state exists (exit 0)."
+          elif [ "$LS_RC" -eq 2 ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Remote branch data-state does not exist (exit 2); cold-start initialization enabled."
+          else
+            echo "::error::git ls-remote failed with exit code ${LS_RC} (transient network/auth/503 error). Aborting to protect data-state history!"
+            exit 1
+          fi
+
+      - name: Shallow checkout existing data-state branch
+        if: steps.probe_data_state.outputs.exists == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: data-state
+          path: _data_state
+          fetch-depth: 1
+          persist-credentials: true
+
+      - name: Initialize cold-start data-state workspace
+        if: steps.probe_data_state.outputs.exists == 'false'
+        run: |
+          mkdir -p _data_state/public_data _data_state/cache
+          git -C _data_state init -b data-state
+          git -C _data_state remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+
+      - name: Record previous archive count
+        id: prev_count
+        run: |
+          mkdir -p _data_state/public_data _data_state/cache
+          rm -f _data_state/public_data/.skip_deploy
+          PREV_ARCHIVES=0
+          if [ -d "_data_state/public_data/archive" ]; then
+            PREV_ARCHIVES=$(find _data_state/public_data/archive -maxdepth 1 -type f -name '*.json' | wc -l | tr -d ' ')
+          fi
+          echo "prev_archives=${PREV_ARCHIVES}" >> "$GITHUB_OUTPUT"
+          echo "Previous archive snapshot count: ${PREV_ARCHIVES}"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "pipeline/uv.lock"
+
+      - name: Install Python runtime dependencies
+        working-directory: pipeline
+        run: uv sync --locked --no-dev
+
+      - name: Run daily analytics & data pipeline
+        id: pipeline
+        working-directory: pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          GEMINI_PRIMARY_MODEL: ${{ vars.GEMINI_PRIMARY_MODEL }}
+          GEMINI_FALLBACK_MODEL: ${{ vars.GEMINI_FALLBACK_MODEL }}
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_FORCE: ${{ inputs.force }}
+          INPUT_SKIP_AI: ${{ inputs.skip_ai }}
+          IS_FINAL_ATTEMPT: ${{ github.event.schedule == '37 0 * * 2-6' }}
+        run: |
+          ARGS=(
+            --config ../config/etfs.json
+            --state-dir ../_data_state
+            --output-dir ../_data_state/public_data
+          )
+          if [ -n "${INPUT_DATE}" ]; then
+            if [[ ! "${INPUT_DATE}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+              echo "::error::Invalid date input '${INPUT_DATE}'. Expected YYYY-MM-DD."
+              exit 1
+            fi
+            ARGS+=(--date "${INPUT_DATE}")
+          fi
+          if [ "${INPUT_FORCE}" = "true" ]; then
+            ARGS+=(--force)
+          fi
+          if [ "${INPUT_SKIP_AI}" = "true" ]; then
+            ARGS+=(--skip-ai)
+          fi
+          if [ "${IS_FINAL_ATTEMPT}" = "true" ]; then
+            ARGS+=(--is-final-attempt)
+          fi
+
+          uv run python -m src.main "${ARGS[@]}"
+
+          if [ -f "../_data_state/public_data/.skip_deploy" ]; then
+            REASON=$(tr '\n' ' ' < ../_data_state/public_data/.skip_deploy || true)
+            echo "::notice::Pipeline signaled skip deploy (${REASON}). Exiting cleanly without commit or deploy."
+            rm -f ../_data_state/public_data/.skip_deploy
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Anti-wipe archive integrity assertion
+        if: steps.pipeline.outputs.should_deploy == 'true'
+        env:
+          PREV_ARCHIVES: ${{ steps.prev_count.outputs.prev_archives }}
+        run: |
+          if [ ! -f "_data_state/public_data/manifest.json" ] || [ ! -f "_data_state/public_data/latest.json" ]; then
+            echo "::error::Missing required manifest.json or latest.json in _data_state/public_data/."
+            exit 1
+          fi
+          NEW_ARCHIVES=0
+          if [ -d "_data_state/public_data/archive" ]; then
+            NEW_ARCHIVES=$(find _data_state/public_data/archive -maxdepth 1 -type f -name '*.json' | wc -l | tr -d ' ')
+          fi
+          MIN_REQUIRED=$(( PREV_ARCHIVES < 59 ? PREV_ARCHIVES : 59 ))
+          echo "Archive anti-wipe check: prev=${PREV_ARCHIVES}, new=${NEW_ARCHIVES}, min_required=${MIN_REQUIRED}"
+          if [ "$NEW_ARCHIVES" -lt "$MIN_REQUIRED" ]; then
+            echo "::error::Anti-wipe assertion failed: new_archives (${NEW_ARCHIVES}) < min(prev_archives=${PREV_ARCHIVES}, 59) (${MIN_REQUIRED}). Refusing to push data-state!"
+            exit 1
+          fi
+          if [ "$NEW_ARCHIVES" -lt 1 ]; then
+            echo "::error::No archive snapshot found (new_archives=${NEW_ARCHIVES}). Refusing to push data-state!"
+            exit 1
+          fi
+
+      - name: Commit, push data-state & monthly backup compaction
+        if: steps.pipeline.outputs.should_deploy == 'true'
+        working-directory: _data_state
+        env:
+          DATA_STATE_EXISTS: ${{ steps.probe_data_state.outputs.exists }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          rm -f public_data/.skip_deploy
+          git add -A
+
+          AS_OF_DATE=$(jq -r '.latest_date // empty' public_data/manifest.json 2>/dev/null || true)
+          if [ -z "$AS_OF_DATE" ]; then
+            AS_OF_DATE=$(date -u +%Y-%m-%d)
+          fi
+
+          if [ "${DATA_STATE_EXISTS}" = "false" ]; then
+            git commit -m "data: initial snapshot ${AS_OF_DATE}"
+            AUTH_HEADER=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+            git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
+              push -u origin HEAD:data-state
+          else
+            if ! git diff --cached --quiet; then
+              git commit -m "data: update snapshot ${AS_OF_DATE}"
+              git push origin HEAD:data-state
+            else
+              echo "No file changes to commit on data-state."
+            fi
+
+            DAY_OF_MONTH=$(date -u +%d)
+            if [ "$((10#${DAY_OF_MONTH}))" -le 7 ]; then
+              if [ -f .git/shallow ]; then
+                git fetch --unshallow origin data-state
+              fi
+              COMMIT_COUNT=$(git rev-list --count HEAD)
+              echo "Monthly compaction check (day=${DAY_OF_MONTH}<=7): commit_count=${COMMIT_COUNT}"
+              if [ "$COMMIT_COUNT" -gt 25 ]; then
+                echo "Creating backup-prev-month tag and compacting data-state history to 1 commit..."
+                git tag -f backup-prev-month HEAD
+                git push --force origin refs/tags/backup-prev-month
+                git checkout --orphan tmp
+                git add -A
+                git commit -m "chore: monthly compact"
+                git push --force origin tmp:data-state
+              fi
+            fi
+          fi
+
+      - name: Set up Node.js
+        if: steps.pipeline.outputs.should_deploy == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        if: steps.pipeline.outputs.should_deploy == 'true'
+        working-directory: web
+        run: npm ci
+
+      - name: Build web bundle (no dist cache)
+        if: steps.pipeline.outputs.should_deploy == 'true'
+        working-directory: web
+        env:
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+        run: npm run build
+
+      - name: Overlay production data into web/dist/data
+        if: steps.pipeline.outputs.should_deploy == 'true'
+        run: |
+          rm -rf web/dist/data
+          mkdir -p web/dist/data
+          cp -R _data_state/public_data/. web/dist/data/
+          rm -f web/dist/data/.skip_deploy
+          test -f web/dist/data/manifest.json
+          test -f web/dist/data/latest.json
+
+      - name: Configure GitHub Pages
+        if: steps.pipeline.outputs.should_deploy == 'true'
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        if: steps.pipeline.outputs.should_deploy == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: pipeline-and-build
+    if: needs.pipeline-and-build.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
