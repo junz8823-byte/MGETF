@@ -1,0 +1,20 @@
+{
+  "schema_version": "2.0.1",
+  "build_hash": "696c85f1acc5",
+  "latest_date": "2026-12-18",
+  "generated_at": "2026-12-19T20:06:50Z",
+  "available_dates": [
+    "2026-12-18"
+  ],
+  "history_groups": [
+    "us_broad",
+    "us_sectors",
+    "factors_dividend",
+    "fixed_income",
+    "commodities_fx",
+    "global_intl",
+    "us_subsectors",
+    "themes_crypto",
+    "watchlist_extra"
+  ]
+}

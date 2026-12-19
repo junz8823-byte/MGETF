@@ -1,0 +1,261 @@
+{
+  "macro_last_valid": {
+    "dgs10": {
+      "id": "dgs10",
+      "fred_id": "DGS10",
+      "name_zh": "10Y 美债名义收益率",
+      "value": 4.98,
+      "unit": "%",
+      "chg_5d": 0.1,
+      "chg_20d": -0.06,
+      "obs_date": "2026-12-18",
+      "source": "us_treasury",
+      "is_proxy": false,
+      "status": "ok"
+    },
+    "dgs2": {
+      "id": "dgs2",
+      "fred_id": "DGS2",
+      "name_zh": "2Y 美债名义收益率",
+      "value": 4.81,
+      "unit": "%",
+      "chg_5d": 0.07,
+      "chg_20d": 0.05,
+      "obs_date": "2026-12-18",
+      "source": "us_treasury",
+      "is_proxy": false,
+      "status": "ok"
+    },
+    "t10y2y": {
+      "id": "t10y2y",
+      "fred_id": "T10Y2Y",
+      "name_zh": "10Y-2Y 期限利差",
+      "value": 0.17,
+      "unit": "%",
+      "chg_5d": 0.03,
+      "chg_20d": -0.11,
+      "obs_date": "2026-12-18",
+      "source": "us_treasury",
+      "is_proxy": false,
+      "status": "ok"
+    },
+    "dfii10": {
+      "id": "dfii10",
+      "fred_id": "DFII10",
+      "name_zh": "10Y TIPS 实际利率",
+      "value": 2.84,
+      "unit": "%",
+      "chg_5d": 0.05,
+      "chg_20d": -0.04,
+      "obs_date": "2026-12-18",
+      "source": "us_treasury",
+      "is_proxy": false,
+      "status": "ok"
+    },
+    "t10yie": {
+      "id": "t10yie",
+      "fred_id": "T10YIE",
+      "name_zh": "10Y 盈亏平衡通胀预期",
+      "value": 2.14,
+      "unit": "%",
+      "chg_5d": 0.05,
+      "chg_20d": -0.02,
+      "obs_date": "2026-12-18",
+      "source": "us_treasury",
+      "is_proxy": false,
+      "status": "ok"
+    },
+    "hy_oas": {
+      "id": "hy_oas",
+      "fred_id": "BAMLH0A0HYM2",
+      "name_zh": "高收益债信用利差 (HY OAS)",
+      "value": 0.8361,
+      "unit": "ratio",
+      "chg_5d": 0.94,
+      "chg_20d": -0.42,
+      "obs_date": "2026-12-18",
+      "source": "etf_proxy",
+      "is_proxy": true,
+      "status": "ok"
+    }
+  },
+  "index_refs": {
+    "^VIX": 17.39,
+    "^TNX": 4.98,
+    "^IRX": 4.29
+  },
+  "ici_weeks": [
+    {
+      "week_ending": "2026-11-18",
+      "equity_domestic": 38005.0,
+      "equity_world": 17864.0,
+      "bond_taxable": -4679.0,
+      "bond_muni": -439.0,
+      "commodity": 289.0,
+      "hybrid": -3290.0,
+      "total": 47749.0
+    },
+    {
+      "week_ending": "2026-11-24",
+      "equity_domestic": -637.0,
+      "equity_world": -7859.0,
+      "bond_taxable": -5247.0,
+      "bond_muni": 1024.0,
+      "commodity": -3080.0,
+      "hybrid": -4714.0,
+      "total": -20513.0
+    },
+    {
+      "week_ending": "2026-12-02",
+      "equity_domestic": 7040.0,
+      "equity_world": 2604.0,
+      "bond_taxable": -7237.0,
+      "bond_muni": -2996.0,
+      "commodity": 75.0,
+      "hybrid": -3451.0,
+      "total": -3965.0
+    },
+    {
+      "week_ending": "2026-12-09",
+      "equity_domestic": 1792.0,
+      "equity_world": -4825.0,
+      "bond_taxable": -2723.0,
+      "bond_muni": -1918.0,
+      "commodity": 627.0,
+      "hybrid": -4106.0,
+      "total": -11153.0
+    }
+  ],
+  "farside": {
+    "btc": {
+      "flow_1d": 12.6,
+      "flow_5d": -902.4,
+      "top_funds": [
+        {
+          "ticker": "IBIT",
+          "flow_1d": 18.6
+        },
+        {
+          "ticker": "BTCW",
+          "flow_1d": -13.2
+        },
+        {
+          "ticker": "FBTC",
+          "flow_1d": 3.0
+        },
+        {
+          "ticker": "BRRR",
+          "flow_1d": 2.3
+        },
+        {
+          "ticker": "HODL",
+          "flow_1d": 1.9
+        }
+      ],
+      "series_10d": [
+        {
+          "date": "2026-12-07",
+          "total": 214.0
+        },
+        {
+          "date": "2026-12-08",
+          "total": 418.2
+        },
+        {
+          "date": "2026-12-09",
+          "total": 177.1
+        },
+        {
+          "date": "2026-12-10",
+          "total": -40.8
+        },
+        {
+          "date": "2026-12-11",
+          "total": -197.2
+        },
+        {
+          "date": "2026-12-14",
+          "total": -293.2
+        },
+        {
+          "date": "2026-12-15",
+          "total": -250.8
+        },
+        {
+          "date": "2026-12-16",
+          "total": -281.6
+        },
+        {
+          "date": "2026-12-17",
+          "total": -89.4
+        },
+        {
+          "date": "2026-12-18",
+          "total": 12.6
+        }
+      ]
+    },
+    "btc_date": "2026-12-18",
+    "eth": {
+      "flow_1d": 43.0,
+      "flow_5d": 47.7,
+      "top_funds": [
+        {
+          "ticker": "ETHA",
+          "flow_1d": 37.9
+        },
+        {
+          "ticker": "ETHE",
+          "flow_1d": 9.6
+        },
+        {
+          "ticker": "FETH",
+          "flow_1d": -4.5
+        }
+      ],
+      "series_10d": [
+        {
+          "date": "2026-12-07",
+          "total": -33.6
+        },
+        {
+          "date": "2026-12-08",
+          "total": -10.3
+        },
+        {
+          "date": "2026-12-09",
+          "total": 6.1
+        },
+        {
+          "date": "2026-12-10",
+          "total": 19.1
+        },
+        {
+          "date": "2026-12-11",
+          "total": -3.0
+        },
+        {
+          "date": "2026-12-14",
+          "total": -46.5
+        },
+        {
+          "date": "2026-12-15",
+          "total": 14.0
+        },
+        {
+          "date": "2026-12-16",
+          "total": -12.0
+        },
+        {
+          "date": "2026-12-17",
+          "total": 49.2
+        },
+        {
+          "date": "2026-12-18",
+          "total": 43.0
+        }
+      ]
+    },
+    "eth_date": "2026-12-18"
+  }
+}
