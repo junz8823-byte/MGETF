@@ -336,6 +336,7 @@ def _run_full_mode(
         state_dir=state_dir,
         output_dir=output_dir,
         schema_dir=DEFAULT_SCHEMA_DIR,
+        frames=quote_res.frames,
     )
     logger.info(
         "FULL export completed: as_of=%s, build_hash=%s, overall=%s, quotes=%s, macro=%s, news=%s(%d), ai=%s, archives=%d",

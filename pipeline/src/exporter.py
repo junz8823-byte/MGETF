@@ -264,6 +264,41 @@ def validate_output_dir(output_dir: Path, schema_dir: Path = DEFAULT_SCHEMA_DIR)
     return manifest
 
 
+def build_long_ticker_history(df: pd.DataFrame) -> list[list[Any]]:
+    """Build hybrid-granularity [date, close] points: daily for last 252 trading days, weekly prior (up to 10Y)."""
+    if df is None or df.empty or "Close" not in df.columns:
+        return []
+    s = pd.to_numeric(df["Close"], errors="coerce").dropna()
+    s = s[s > 0]
+    if s.empty:
+        return []
+    idx = pd.DatetimeIndex(s.index)
+    if idx.tz is not None:
+        idx = idx.tz_localize(None)
+    s.index = idx.normalize()
+    s = s.sort_index()
+    s = s[~s.index.duplicated(keep="last")]
+
+    if len(s) <= MAX_HISTORY_DAYS:
+        daily_part = s
+        weekly_part = pd.Series(dtype=float)
+    else:
+        cutoff = len(s) - MAX_HISTORY_DAYS
+        older = s.iloc[:cutoff]
+        daily_part = s.iloc[cutoff:]
+        weekly_part = older.resample("W-FRI").last().dropna()
+        weekly_part = weekly_part[weekly_part.index < daily_part.index[0]]
+
+    points: list[list[Any]] = []
+    for dt, val in weekly_part.items():
+        if math.isfinite(float(val)):
+            points.append([dt.strftime("%Y-%m-%d"), round(float(val), 2)])
+    for dt, val in daily_part.items():
+        if math.isfinite(float(val)):
+            points.append([dt.strftime("%Y-%m-%d"), round(float(val), 2)])
+    return points
+
+
 def export_snapshot_bundle(
     *,
     snapshot_dict: dict[str, Any],
@@ -271,6 +306,7 @@ def export_snapshot_bundle(
     state_dir: Path,
     output_dir: Path,
     schema_dir: Path = DEFAULT_SCHEMA_DIR,
+    frames: dict[str, pd.DataFrame] | None = None,
 ) -> Manifest:
     """Dual-write latest + archive (pruned <=60 descending), 9 history packs, manifest, and validate 3 schemas."""
     as_of_date: str = snapshot_dict["meta"]["as_of_date"]
@@ -354,6 +390,33 @@ def export_snapshot_bundle(
     # Write all 9 history groups
     for grp, payload in history_payloads.items():
         (out_history_dir / f"{grp}.json").write_text(payload, encoding="utf-8")
+
+    # Write per-ticker 10Y hybrid-granularity history files under history/tickers/{TICKER}.json
+    out_tickers_dir = out_history_dir / "tickers"
+    state_tickers_dir = state_pub / "history" / "tickers"
+    if state_tickers_dir.exists() and state_tickers_dir.resolve() != out_tickers_dir.resolve():
+        out_tickers_dir.mkdir(parents=True, exist_ok=True)
+        for fp in state_tickers_dir.glob("*.json"):
+            dst = out_tickers_dir / fp.name
+            if not dst.exists():
+                dst.write_bytes(fp.read_bytes())
+    if frames:
+        out_tickers_dir.mkdir(parents=True, exist_ok=True)
+        for tk, df in frames.items():
+            if tk.startswith("^"):
+                continue
+            pts = build_long_ticker_history(df)
+            if not pts:
+                continue
+            ticker_payload = dump_strict_json(
+                {
+                    "ticker": tk,
+                    "as_of": pts[-1][0],
+                    "granularity": "daily_1y_weekly_prior",
+                    "points": pts,
+                }
+            )
+            (out_tickers_dir / f"{tk}.json").write_text(ticker_payload, encoding="utf-8")
 
     # Write manifest.json
     manifest_model = Manifest.model_validate(

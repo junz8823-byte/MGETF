@@ -168,7 +168,7 @@ def _crosscheck_extreme_move(
 def _default_batch_download(tickers: list[str], session: Any) -> pd.DataFrame | None:
     return yf.download(
         tickers=tickers,
-        period="2y",
+        period="10y",
         auto_adjust=True,
         threads=False,
         group_by="ticker",
@@ -180,7 +180,7 @@ def _default_batch_download(tickers: list[str], session: Any) -> pd.DataFrame | 
 
 def _default_single_history(ticker: str, session: Any) -> pd.DataFrame | None:
     return yf.Ticker(ticker, session=session).history(
-        period="2y",
+        period="10y",
         auto_adjust=True,
         timeout=30,
     )
