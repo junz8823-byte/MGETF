@@ -806,7 +806,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
               <h2 className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
                 全市场 120-ETF 面积热力图
               </h2>
-              <div className="hidden sm:inline-flex items-center gap-1.5 font-mono-num text-[11px]">
+              <div className="hidden sm:inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-mono-num text-[11px]">
                 <span className="text-[var(--up)]">涨 {treemapBreadth.up}</span>
                 <span className="text-[var(--text-muted)]">/</span>
                 <span className="text-[var(--down)]">跌 {treemapBreadth.down}</span>
@@ -821,7 +821,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
 
             {/* Return Horizon Switcher: 1D | 5D | 1M | 3M | YTD | 1Y */}
             <div
-              className="inline-flex items-center rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+              className="inline-flex shrink-0 items-center rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
               role="group"
               aria-label="热力图收益周期"
             >
@@ -832,7 +832,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
                     key={h.id}
                     type="button"
                     onClick={() => setHorizon(h.id)}
-                    className="px-2 py-0.5 rounded-[2px] font-mono-num text-[11px] font-semibold transition-colors"
+                    className="whitespace-nowrap px-2 py-0.5 rounded-[2px] font-mono-num text-[11px] font-semibold transition-colors"
                     style={
                       active
                         ? {
@@ -857,7 +857,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
               type="button"
               onClick={() => setCatScope('all')}
               data-active={catScope === 'all'}
-              className="tv-pill shrink-0"
+              className="tv-pill shrink-0 whitespace-nowrap"
             >
               全市场 {coreEtfs.length} 只
             </button>
@@ -867,7 +867,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
                 type="button"
                 onClick={() => setCatScope((prev) => (prev === cat.id ? 'all' : cat.id))}
                 data-active={catScope === cat.id}
-                className="tv-pill shrink-0"
+                className="tv-pill shrink-0 whitespace-nowrap"
               >
                 <span className="font-mono-num opacity-75">{cat.layer}</span>
                 <span>{cat.short_zh}</span>
@@ -895,7 +895,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
                 return (
                   <span
                     key={step.label}
-                    className="inline-flex items-center justify-center rounded-[2px] px-1.5 py-0.5 font-mono-num text-[10px] font-semibold leading-none"
+                    className="inline-flex items-center justify-center whitespace-nowrap rounded-[2px] px-1.5 py-0.5 font-mono-num text-[10px] font-semibold leading-none"
                     style={{
                       backgroundColor: step.bg,
                       color: txt.primary,
@@ -918,7 +918,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
                 今日放量异动雷达榜
               </h2>
             </div>
-            <span className="font-mono-num text-[11px] text-[var(--text-muted)] shrink-0">
+            <span className="font-mono-num text-[11px] text-[var(--text-muted)] shrink-0 whitespace-nowrap">
               {topAnomaliesBase.length > 0 ? `Top ${filteredAnomalyRows.length}` : '活跃量能观察'}
             </span>
           </div>
@@ -1041,20 +1041,20 @@ export function RotationView(props: RotationViewProps): JSX.Element {
             </h2>
             {partialWeekDate && (
               <span
-                className="hidden sm:inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 text-[10px]"
+                className="hidden sm:inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[2px] border px-1.5 py-0.5 text-[10px]"
                 style={{
                   backgroundColor: 'var(--amber-soft)',
                   borderColor: 'var(--amber-border)',
                   color: 'var(--amber-text)',
                 }}
               >
-                <Sparkles className="h-2.5 w-2.5" />
+                <Sparkles className="h-2.5 w-2.5 shrink-0" />
                 未满周截至 <span className="font-mono-num">{partialWeekDate}</span>
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             {isMobile && (
               <div className="inline-flex rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
                 {(
@@ -1067,7 +1067,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
                     key={m.id}
                     type="button"
                     onClick={() => setMobileRrgScope(m.id)}
-                    className="px-2 py-0.5 rounded-[2px] text-[11px] font-medium"
+                    className="whitespace-nowrap px-2 py-0.5 rounded-[2px] text-[11px] font-medium"
                     style={
                       mobileRrgScope === m.id
                         ? { backgroundColor: 'var(--accent)', color: 'var(--text-inverse)' }
@@ -1090,7 +1090,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
                   key={w}
                   type="button"
                   onClick={() => setTailWeeks(w)}
-                  className="px-2 py-0.5 rounded-[2px] font-mono-num text-[11px] font-semibold transition-colors"
+                  className="whitespace-nowrap px-2 py-0.5 rounded-[2px] font-mono-num text-[11px] font-semibold transition-colors"
                   style={
                     tailWeeks === w
                       ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
@@ -1113,13 +1113,13 @@ export function RotationView(props: RotationViewProps): JSX.Element {
                 type="button"
                 onClick={() => setRrgGroup(g.id)}
                 data-active={rrgGroup === g.id}
-                className="tv-pill shrink-0"
+                className="tv-pill shrink-0 whitespace-nowrap"
               >
                 {g.name_zh}
               </button>
             ))}
           </div>
-          <span className="hidden md:inline font-mono-num text-[11px] text-[var(--text-muted)] shrink-0">
+          <span className="hidden md:inline font-mono-num text-[11px] text-[var(--text-muted)] shrink-0 whitespace-nowrap">
             悬停左侧标签联动高亮右侧轨迹 · 点击任意标的直达 K 线
           </span>
         </div>
@@ -1140,30 +1140,30 @@ export function RotationView(props: RotationViewProps): JSX.Element {
                     style={{ backgroundColor: qCard.bgVar }}
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <span
                           className="h-2 w-2 rounded-full shrink-0"
                           style={{ backgroundColor: qCard.colorVar }}
                         />
                         <span
-                          className="text-xs font-bold leading-tight"
+                          className="truncate whitespace-nowrap text-xs font-bold leading-tight"
                           style={{ color: qCard.colorVar }}
                         >
                           {qCard.title}
                         </span>
                       </div>
-                      <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                      <div className="truncate whitespace-nowrap text-[11px] text-[var(--text-secondary)] mt-0.5">
                         {qCard.subtitle}
                       </div>
                     </div>
-                    <span className="font-mono-num text-[11px] font-semibold text-[var(--text-secondary)] shrink-0">
+                    <span className="font-mono-num text-[11px] font-semibold text-[var(--text-secondary)] shrink-0 whitespace-nowrap">
                       {items.length} 只
                     </span>
                   </div>
 
                   <div className="p-2 flex-1 max-h-[210px] overflow-y-auto">
                     {items.length === 0 ? (
-                      <div className="h-full min-h-[68px] flex items-center justify-center text-[11px] text-[var(--text-muted)]">
+                      <div className="h-full min-h-[68px] flex items-center justify-center whitespace-nowrap text-[11px] text-[var(--text-muted)]">
                         当前分组无标的处于该象限
                       </div>
                     ) : (
@@ -1191,7 +1191,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
                               }}
                             >
                               <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="font-mono-num text-xs font-bold text-[var(--text-primary)] shrink-0">
+                                <span className="font-mono-num text-xs font-bold text-[var(--text-primary)] shrink-0 whitespace-nowrap">
                                   {etf.ticker}
                                 </span>
                                 <span className="text-xs text-[var(--text-secondary)] truncate">
@@ -1200,7 +1200,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
                                 {isNewlyEntered && prevQ && (
                                   <span
                                     title={`上周位于「${RRG_QUADRANT_META[prevQ].label}」象限`}
-                                    className="shrink-0 rounded-[2px] border px-1 py-0.5 text-[10px] font-semibold leading-none"
+                                    className="shrink-0 whitespace-nowrap rounded-[2px] border px-1 py-0.5 text-[10px] font-semibold leading-none"
                                     style={{
                                       backgroundColor: 'var(--amber-soft)',
                                       borderColor: 'var(--amber-border)',
@@ -1213,7 +1213,7 @@ export function RotationView(props: RotationViewProps): JSX.Element {
                               </div>
                               <PctText
                                 value={etf.ret['1d']}
-                                className="text-xs font-semibold shrink-0"
+                                className="text-xs font-semibold shrink-0 whitespace-nowrap"
                               />
                             </button>
                           );
@@ -1229,25 +1229,25 @@ export function RotationView(props: RotationViewProps): JSX.Element {
           {/* Right 6 Cols: Interactive ECharts RRG Scatter + 8-Week Trail */}
           <div className="lg:col-span-6 relative rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 min-h-[340px] sm:min-h-[410px]">
             <span
-              className="pointer-events-none absolute top-2.5 left-12 z-10 text-[10px] font-semibold"
+              className="pointer-events-none absolute top-2.5 left-12 z-10 whitespace-nowrap text-[10px] font-semibold"
               style={{ color: 'var(--q-improving)' }}
             >
               底部回暖 Improving
             </span>
             <span
-              className="pointer-events-none absolute top-2.5 right-4 z-10 text-[10px] font-semibold"
+              className="pointer-events-none absolute top-2.5 right-4 z-10 whitespace-nowrap text-[10px] font-semibold"
               style={{ color: 'var(--q-leading)' }}
             >
               领涨强势 Leading
             </span>
             <span
-              className="pointer-events-none absolute bottom-9 left-12 z-10 text-[10px] font-semibold"
+              className="pointer-events-none absolute bottom-9 left-12 z-10 whitespace-nowrap text-[10px] font-semibold"
               style={{ color: 'var(--q-lagging)' }}
             >
               弱势挨打 Lagging
             </span>
             <span
-              className="pointer-events-none absolute bottom-9 right-4 z-10 text-[10px] font-semibold"
+              className="pointer-events-none absolute bottom-9 right-4 z-10 whitespace-nowrap text-[10px] font-semibold"
               style={{ color: 'var(--q-weakening)' }}
             >
               高位转弱 Weakening

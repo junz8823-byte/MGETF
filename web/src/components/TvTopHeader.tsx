@@ -136,12 +136,12 @@ export function TvTopHeader({
     >
       <div className="flex h-full w-full items-center justify-between gap-1.5 px-2 sm:px-2.5">
         {/* Left: Geometric TV Brand + Active Symbol Quick-Search Trigger */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex min-w-0 items-center gap-1.5">
           <button
             id="tv-brand-home"
             type="button"
             onClick={() => onSelectTab('terminal')}
-            className="flex items-center gap-1.5 rounded-[4px] px-1 py-1 transition-colors hover:bg-[var(--bg-hover)]"
+            className="flex shrink-0 items-center gap-1.5 rounded-[4px] px-1 py-1 transition-colors hover:bg-[var(--bg-hover)]"
             title="MGETF 看盘工作台"
             aria-label="MGETF 回到看盘工作台"
           >
@@ -161,7 +161,7 @@ export function TvTopHeader({
             id="tv-top-symbol-search"
             type="button"
             onClick={onOpenSearch}
-            className="flex h-7 items-center gap-1.5 rounded-[4px] border px-2 text-xs transition-colors duration-120 hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] active:scale-[0.99]"
+            className="flex h-7 min-w-0 items-center gap-1.5 rounded-[4px] border px-2 text-xs transition-colors duration-120 hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] active:scale-[0.99]"
             style={{
               backgroundColor: 'var(--bg-subtle)',
               borderColor: 'var(--border-subtle)',
@@ -171,16 +171,16 @@ export function TvTopHeader({
             aria-label="打开 ETF 搜索面板 (Ctrl+K)"
           >
             <Search className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={2} />
-            <span className="font-mono-num text-[12px] font-bold text-[var(--text-primary)]">
+            <span className="font-mono-num shrink-0 whitespace-nowrap text-[12px] font-bold text-[var(--text-primary)]">
               {activeTicker || 'SPY'}
             </span>
             {activeEtf && (
-              <span className="max-w-[72px] sm:max-w-[84px] lg:max-w-[110px] truncate text-[11px] text-[var(--text-secondary)]">
+              <span className="max-w-[68px] sm:max-w-[84px] lg:max-w-[110px] truncate text-[11px] text-[var(--text-secondary)]">
                 {activeEtf.name_zh}
               </span>
             )}
             <kbd
-              className="hidden lg:inline-flex items-center rounded-[2px] border px-1 py-0 font-mono-num text-[10px] leading-[15px]"
+              className="hidden lg:inline-flex shrink-0 items-center rounded-[2px] border px-1 py-0 font-mono-num text-[10px] leading-[15px]"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-subtle)',
@@ -375,7 +375,7 @@ export function TvTopHeader({
         </div>
         )}
 
-        {/* Right: 60D Historical Replay + QR Sync + US/CN Color + Theme + Watchlist Toggle */}
+        {/* Right: 60D Historical Replay + Desktop/Tablet Utility Controls */}
         <div className="flex items-center gap-1 shrink-0">
           {/* 60-Day Historical Replay Date Selector */}
           {manifest && manifest.available_dates.length > 0 && (
@@ -420,30 +420,32 @@ export function TvTopHeader({
             </div>
           )}
 
-          {/* Cross-Device Offline QR Sync Button */}
-          <button
-            id="tv-top-sync-btn"
-            type="button"
-            onClick={onOpenSyncModal}
-            className="tv-btn !h-7 !px-2 border"
-            style={{
-              backgroundColor: 'var(--bg-subtle)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-primary)',
-            }}
-            title="离线二维码跨端同步自选与仓位配置"
-            aria-label="跨端同步与自选管理"
-          >
-            <QrCode className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={1.9} />
-            <span className="hidden lg:inline text-[11px]">跨端同步</span>
-          </button>
+          {/* Cross-Device Offline QR Sync Button (hidden on <640px mobile; accessible via Watchlist & Valuation panes) */}
+          {!isCompact && (
+            <button
+              id="tv-top-sync-btn"
+              type="button"
+              onClick={onOpenSyncModal}
+              className="tv-btn !h-7 !px-2 border"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+              title="离线二维码跨端同步自选与仓位配置"
+              aria-label="跨端同步与自选管理"
+            >
+              <QrCode className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={1.9} />
+              <span className="hidden lg:inline text-[11px]">跨端同步</span>
+            </button>
+          )}
 
-          {/* Green-Up / Red-Up Convention Toggle */}
+          {/* Green-Up / Red-Up Convention Toggle (compact icon-only on <640px, hidden label at 390px) */}
           <button
             id="tv-top-color-convention-btn"
             type="button"
             onClick={toggleColorConvention}
-            className="tv-btn !h-7 !px-1.5 sm:!px-2 border"
+            className="tv-btn !h-7 w-7 !px-0 sm:w-auto sm:!px-2 border"
             style={{
               backgroundColor: 'var(--bg-subtle)',
               borderColor: 'var(--border-subtle)',
@@ -466,7 +468,7 @@ export function TvTopHeader({
                 style={{ backgroundColor: 'var(--down)' }}
               />
             </span>
-            <span className="text-[11px] font-medium">
+            <span className="hidden sm:inline text-[11px] font-medium whitespace-nowrap">
               {colorConvention === 'us' ? '美绿' : '中红'}
             </span>
           </button>

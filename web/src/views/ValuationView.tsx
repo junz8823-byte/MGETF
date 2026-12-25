@@ -140,12 +140,12 @@ function RsiBadge({
   zone: EtfSnapshot['valuation']['rsi_zone'];
 }) {
   if (rsi === null) {
-    return <span className="font-mono-num text-xs text-[var(--text-muted)]">—</span>;
+    return <span className="font-mono-num text-xs whitespace-nowrap text-[var(--text-muted)]">—</span>;
   }
   if (zone === 'oversold' || rsi <= 30) {
     return (
       <span
-        className="inline-flex items-center rounded-[2px] border px-1.5 py-0.5 font-mono-num text-[11px] font-semibold"
+        className="inline-flex items-center whitespace-nowrap rounded-[2px] border px-1.5 py-0.5 font-mono-num text-[11px] font-semibold"
         style={{
           backgroundColor: 'var(--accent-soft)',
           borderColor: 'var(--accent-border)',
@@ -160,7 +160,7 @@ function RsiBadge({
   if (zone === 'overbought' || rsi >= 70) {
     return (
       <span
-        className="inline-flex items-center rounded-[2px] border px-1.5 py-0.5 font-mono-num text-[11px] font-semibold"
+        className="inline-flex items-center whitespace-nowrap rounded-[2px] border px-1.5 py-0.5 font-mono-num text-[11px] font-semibold"
         style={{
           backgroundColor: 'var(--amber-soft)',
           borderColor: 'var(--amber-border)',
@@ -173,7 +173,9 @@ function RsiBadge({
     );
   }
   return (
-    <span className="font-mono-num text-xs text-[var(--text-secondary)]">{rsi.toFixed(1)}</span>
+    <span className="font-mono-num text-xs whitespace-nowrap text-[var(--text-secondary)]">
+      {rsi.toFixed(1)}
+    </span>
   );
 }
 
@@ -471,28 +473,28 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                           {b.labelZh}
                         </span>
                       </div>
-                      <span className="font-mono-num text-xs font-bold text-[var(--text-primary)] shrink-0">
+                      <span className="font-mono-num text-xs font-bold text-[var(--text-primary)] shrink-0 whitespace-nowrap">
                         {b.count} 只 · {b.intPct}%
                       </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1 min-h-[18px]">
                       {b.tickers.length === 0 ? (
-                        <span className="text-[10px] text-[var(--text-muted)]">未配置</span>
+                        <span className="text-[10px] text-[var(--text-muted)] whitespace-nowrap">未配置</span>
                       ) : (
                         b.tickers.slice(0, 6).map((t) => (
                           <button
                             key={t}
                             type="button"
                             onClick={() => onSelectTicker(t, true)}
-                            className="rounded-[2px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5 font-mono-num text-[10px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                            className="whitespace-nowrap rounded-[2px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5 font-mono-num text-[10px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
                           >
                             {t}
                           </button>
                         ))
                       )}
                       {b.tickers.length > 6 && (
-                        <span className="font-mono-num text-[10px] text-[var(--text-muted)]">
+                        <span className="font-mono-num text-[10px] text-[var(--text-muted)] whitespace-nowrap">
                           +{b.tickers.length - 6}
                         </span>
                       )}
@@ -574,7 +576,7 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                     type="button"
                     onClick={onClearWeights}
                     disabled={!exposure.useCustomWeights}
-                    className="tv-btn border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs"
+                    className="tv-btn shrink-0 whitespace-nowrap border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs"
                   >
                     <RotateCcw className="h-3 w-3" />
                     <span>清空权重</span>
@@ -596,14 +598,14 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                           className="min-w-0 text-left group"
                         >
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono-num text-xs font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
+                            <span className="font-mono-num text-xs font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)] shrink-0 whitespace-nowrap">
                               {etf.ticker}
                             </span>
                             <span className="text-[11px] text-[var(--text-secondary)] truncate">
                               {etf.name_zh}
                             </span>
                           </div>
-                          <div className="font-mono-num text-[10px] text-[var(--text-muted)]">
+                          <div className="font-mono-num text-[10px] text-[var(--text-muted)] whitespace-nowrap">
                             实际占比 {normPct.toFixed(1)}%
                           </div>
                         </button>
@@ -748,91 +750,91 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
               <table className="w-full border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)]">
-                    <th className="py-2 px-2 w-8 text-center font-medium" aria-label="自选星标">
+                    <th className="py-2 px-2 w-8 text-center font-medium whitespace-nowrap" aria-label="自选星标">
                       ★
                     </th>
-                    <th className="py-2 pr-2 text-left font-medium">
+                    <th className="py-2 pr-2 text-left font-medium whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => handleSort('ticker', 'asc')}
-                        className="hover:text-[var(--text-primary)]"
+                        className="inline-flex items-center whitespace-nowrap hover:text-[var(--text-primary)]"
                         style={{ color: sortKey === 'ticker' ? 'var(--accent)' : undefined }}
                       >
                         代码 / 中文简称{renderSortIcon('ticker')}
                       </button>
                     </th>
-                    <th className="py-2 px-2 text-left font-medium">
+                    <th className="py-2 px-2 text-left font-medium whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => handleSort('category', 'asc')}
-                        className="hover:text-[var(--text-primary)]"
+                        className="inline-flex items-center whitespace-nowrap hover:text-[var(--text-primary)]"
                         style={{ color: sortKey === 'category' ? 'var(--accent)' : undefined }}
                       >
                         分类{renderSortIcon('category')}
                       </button>
                     </th>
-                    <th className="py-2 px-2 text-right font-medium">
+                    <th className="py-2 px-2 text-right font-medium whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => handleSort('price', 'desc')}
-                        className="hover:text-[var(--text-primary)]"
+                        className="inline-flex items-center justify-end whitespace-nowrap hover:text-[var(--text-primary)]"
                         style={{ color: sortKey === 'price' ? 'var(--accent)' : undefined }}
                       >
                         现价{renderSortIcon('price')}
                       </button>
                     </th>
-                    <th className="py-2 px-2 text-right font-medium">
+                    <th className="py-2 px-2 text-right font-medium whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => handleSort('ret_1d', 'desc')}
-                        className="hover:text-[var(--text-primary)]"
+                        className="inline-flex items-center justify-end whitespace-nowrap hover:text-[var(--text-primary)]"
                         style={{ color: sortKey === 'ret_1d' ? 'var(--accent)' : undefined }}
                       >
                         1D%{renderSortIcon('ret_1d')}
                       </button>
                     </th>
-                    <th className="py-2 px-2 text-right font-medium">
+                    <th className="py-2 px-2 text-right font-medium whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => handleSort('dd_52w', 'asc')}
-                        className="hover:text-[var(--text-primary)]"
+                        className="inline-flex items-center justify-end whitespace-nowrap hover:text-[var(--text-primary)]"
                         style={{ color: sortKey === 'dd_52w' ? 'var(--accent)' : undefined }}
                       >
                         52W回撤{renderSortIcon('dd_52w')}
                       </button>
                     </th>
-                    <th className="py-2 px-2 text-right font-medium">
+                    <th className="py-2 px-2 text-right font-medium whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => handleSort('pos_52w', 'asc')}
-                        className="hover:text-[var(--text-primary)]"
+                        className="inline-flex items-center justify-end whitespace-nowrap hover:text-[var(--text-primary)]"
                         style={{ color: sortKey === 'pos_52w' ? 'var(--accent)' : undefined }}
                       >
                         52W水位条{renderSortIcon('pos_52w')}
                       </button>
                     </th>
-                    <th className="py-2 px-2 text-right font-medium">
+                    <th className="py-2 px-2 text-right font-medium whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => handleSort('ma200_dev', 'asc')}
-                        className="hover:text-[var(--text-primary)]"
+                        className="inline-flex items-center justify-end whitespace-nowrap hover:text-[var(--text-primary)]"
                         style={{ color: sortKey === 'ma200_dev' ? 'var(--accent)' : undefined }}
                       >
                         200MA偏离{renderSortIcon('ma200_dev')}
                       </button>
                     </th>
-                    <th className="py-2 px-2 text-center font-medium">趋势</th>
-                    <th className="py-2 px-2 text-right font-medium">
+                    <th className="py-2 px-2 text-center font-medium whitespace-nowrap">趋势</th>
+                    <th className="py-2 px-2 text-right font-medium whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => handleSort('rsi_14', 'asc')}
-                        className="hover:text-[var(--text-primary)]"
+                        className="inline-flex items-center justify-end whitespace-nowrap hover:text-[var(--text-primary)]"
                         style={{ color: sortKey === 'rsi_14' ? 'var(--accent)' : undefined }}
                       >
                         RSI(14){renderSortIcon('rsi_14')}
                       </button>
                     </th>
-                    <th className="py-2 pl-2 pr-3 text-left font-medium">大白话定投提示</th>
+                    <th className="py-2 pl-2 pr-3 text-left font-medium whitespace-nowrap">大白话定投提示</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-hairline)]">
@@ -859,7 +861,7 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                             : undefined
                         }
                       >
-                        <td className="py-1.5 px-2 text-center">
+                        <td className="py-1.5 px-2 text-center whitespace-nowrap">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -879,9 +881,9 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                           </button>
                         </td>
 
-                        <td className="py-1.5 pr-2">
+                        <td className="py-1.5 pr-2 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono-num font-bold text-[var(--text-primary)] w-12 shrink-0">
+                            <span className="font-mono-num font-bold text-[var(--text-primary)] w-12 shrink-0 whitespace-nowrap">
                               {etf.ticker}
                             </span>
                             <span className="text-[var(--text-primary)] truncate max-w-[150px]">
@@ -889,7 +891,7 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                             </span>
                             {hasCustomW && (
                               <span
-                                className="rounded-[2px] border px-1 py-0.2 font-mono-num text-[10px] shrink-0"
+                                className="rounded-[2px] border px-1 py-0.2 font-mono-num text-[10px] shrink-0 whitespace-nowrap"
                                 style={{
                                   backgroundColor: 'var(--accent-soft)',
                                   borderColor: 'var(--accent-border)',
@@ -903,7 +905,7 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                               <span
                                 key={f.key}
                                 title={f.meta.tooltip}
-                                className="hidden xl:inline-flex rounded-[2px] px-1 py-0.2 text-[10px] shrink-0"
+                                className="hidden xl:inline-flex whitespace-nowrap rounded-[2px] px-1 py-0.2 text-[10px] shrink-0"
                                 style={{
                                   backgroundColor: 'var(--bg-elevated)',
                                   color: 'var(--text-muted)',
@@ -922,15 +924,15 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                           {catMeta.short_zh}
                         </td>
 
-                        <td className="py-1.5 px-2 text-right font-mono-num text-[var(--text-primary)]">
+                        <td className="py-1.5 px-2 text-right font-mono-num whitespace-nowrap text-[var(--text-primary)]">
                           ${formatPrice(etf.price)}
                         </td>
 
-                        <td className="py-1.5 px-2 text-right">
-                          <PctText value={etf.ret['1d']} className="font-medium" />
+                        <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                          <PctText value={etf.ret['1d']} className="font-medium whitespace-nowrap" />
                         </td>
 
-                        <td className="py-1.5 px-2 text-right font-mono-num">
+                        <td className="py-1.5 px-2 text-right font-mono-num whitespace-nowrap">
                           <span
                             style={{
                               color:
@@ -950,29 +952,29 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                           </span>
                         </td>
 
-                        <td className="py-1.5 px-2 text-right">
+                        <td className="py-1.5 px-2 text-right whitespace-nowrap">
                           <RangePositionBar value={etf.valuation.pos_52w} widthClass="w-14" />
                         </td>
 
                         <td
-                          className="py-1.5 px-2 text-right font-mono-num"
+                          className="py-1.5 px-2 text-right font-mono-num whitespace-nowrap"
                           style={{ color: getDirectionColorVar(etf.valuation.ma200_dev) }}
                         >
                           {formatPct(etf.valuation.ma200_dev, true)}
                         </td>
 
-                        <td className="py-1.5 px-2 text-center">
+                        <td className="py-1.5 px-2 text-center whitespace-nowrap">
                           <TrendBadge state={etf.valuation.trend_state} />
                         </td>
 
-                        <td className="py-1.5 px-2 text-right">
+                        <td className="py-1.5 px-2 text-right whitespace-nowrap">
                           <RsiBadge rsi={etf.valuation.rsi_14} zone={etf.valuation.rsi_zone} />
                         </td>
 
                         <td className="py-1.5 pl-2 pr-3 whitespace-nowrap">
                           <span
                             title={dcaTip.summary}
-                            className="inline-flex items-center rounded-[2px] border px-1.5 py-0.5 text-[11px] font-medium"
+                            className="inline-flex items-center whitespace-nowrap rounded-[2px] border px-1.5 py-0.5 text-[11px] font-medium"
                             style={{
                               backgroundColor: tipStyle.bg,
                               borderColor: tipStyle.border,
@@ -992,8 +994,8 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
             {/* Mobile Compact Zero-Overflow Rows */}
             <div className="md:hidden divide-y divide-[var(--border-hairline)]">
               <div className="px-3 py-2 bg-[var(--bg-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
-                <span>点选任意 ETF 立即跳转 K 线主图</span>
-                <div className="relative inline-flex items-center">
+                <span className="truncate">点选任意 ETF 立即跳转 K 线主图</span>
+                <div className="relative inline-flex shrink-0 items-center">
                   <select
                     aria-label="移动端排序字段"
                     value={`${sortKey}:${sortDir}`}
@@ -1002,7 +1004,7 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                       setSortKey(k);
                       setSortDir(d);
                     }}
-                    className="appearance-none rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-2 pr-6 py-1 text-[11px] text-[var(--text-primary)]"
+                    className="appearance-none whitespace-nowrap rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-2 pr-6 py-1 text-[11px] text-[var(--text-primary)]"
                   >
                     <option value="dd_52w:asc">52W回撤最深优先</option>
                     <option value="pos_52w:asc">52W水位最低优先</option>
@@ -1041,7 +1043,7 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                             e.stopPropagation();
                             onToggleWatchlist(etf.ticker);
                           }}
-                          className="p-1 -ml-1"
+                          className="p-1 -ml-1 shrink-0"
                           aria-label={starred ? `移出自选 ${etf.ticker}` : `加入自选 ${etf.ticker}`}
                         >
                           <Star
@@ -1052,14 +1054,14 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                             }}
                           />
                         </button>
-                        <span className="font-mono-num text-xs font-bold text-[var(--text-primary)]">
+                        <span className="font-mono-num text-xs font-bold text-[var(--text-primary)] shrink-0 whitespace-nowrap">
                           {etf.ticker}
                         </span>
                         <span className="text-xs text-[var(--text-secondary)] truncate">
                           {etf.name_zh}
                         </span>
                         <span
-                          className="shrink-0 rounded-[2px] border px-1 py-0.5 text-[10px] font-medium leading-none"
+                          className="shrink-0 whitespace-nowrap rounded-[2px] border px-1 py-0.5 text-[10px] font-medium leading-none"
                           style={{
                             backgroundColor: tipStyle.bg,
                             borderColor: tipStyle.border,
@@ -1070,17 +1072,17 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                         </span>
                       </div>
 
-                      <div className="flex items-baseline gap-2 shrink-0">
-                        <span className="font-mono-num text-xs font-semibold text-[var(--text-primary)]">
+                      <div className="flex items-baseline gap-2 shrink-0 whitespace-nowrap">
+                        <span className="font-mono-num text-xs font-semibold text-[var(--text-primary)] whitespace-nowrap">
                           ${formatPrice(etf.price)}
                         </span>
-                        <PctText value={etf.ret['1d']} className="text-xs font-semibold" />
+                        <PctText value={etf.ret['1d']} className="text-xs font-semibold whitespace-nowrap" />
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <div className="flex items-center gap-2.5 font-mono-num min-w-0">
-                        <span className="text-[var(--text-muted)]">
+                      <div className="flex items-center gap-2 font-mono-num min-w-0 overflow-hidden whitespace-nowrap">
+                        <span className="text-[var(--text-muted)] shrink-0 whitespace-nowrap">
                           回撤{' '}
                           <span
                             style={{
@@ -1093,7 +1095,7 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                             {formatPct(etf.valuation.dd_52w, false)}
                           </span>
                         </span>
-                        <span className="text-[var(--text-muted)]">
+                        <span className="text-[var(--text-muted)] shrink-0 whitespace-nowrap">
                           200MA{' '}
                           <span style={{ color: getDirectionColorVar(etf.valuation.ma200_dev) }}>
                             {formatPct(etf.valuation.ma200_dev, true)}
@@ -1101,7 +1103,7 @@ export function ValuationView(props: ValuationViewProps): JSX.Element {
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
                         <RangePositionBar value={etf.valuation.pos_52w} widthClass="w-9" />
                         <TrendBadge state={etf.valuation.trend_state} />
                         <RsiBadge rsi={etf.valuation.rsi_14} zone={etf.valuation.rsi_zone} />

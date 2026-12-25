@@ -190,7 +190,6 @@ export function TvChartWorkspace(props: TvChartWorkspaceProps): JSX.Element {
   const chartTheme = useChartTheme();
   const isOfflineMode = chartPrefs.engineMode === 'offline';
   const showRsiPane = isOfflineMode && chartPrefs.showRsi;
-  const rsiHeight = compactMobile && !isMobileFullscreen ? 72 : 96;
 
   // Data loading states keyed by ticker/symbol to prevent stale cross-ticker flashes
   const [loadedPrimary, setLoadedPrimary] = useState<{
@@ -575,11 +574,12 @@ export function TvChartWorkspace(props: TvChartWorkspaceProps): JSX.Element {
 
     const initTheme = lookupRef.current.chartTheme;
     const initShowRsi = lookupRef.current.chartPrefs.showRsi;
+    const mainRect = container.getBoundingClientRect();
 
     const chart = createChart(container, {
       ...buildSharedChartOptions(initTheme, !initShowRsi),
-      width: Math.max(100, Math.floor(container.clientWidth)),
-      height: Math.max(140, Math.floor(container.clientHeight)),
+      width: Math.max(100, Math.floor(mainRect.width || container.clientWidth)),
+      height: Math.max(64, Math.floor(mainRect.height || container.clientHeight)),
     });
 
     chart.priceScale('right').applyOptions({
@@ -748,16 +748,17 @@ export function TvChartWorkspace(props: TvChartWorkspaceProps): JSX.Element {
     if (!container) return;
 
     const initTheme = lookupRef.current.chartTheme;
+    const rsiRect = container.getBoundingClientRect();
 
     const rsiChart = createChart(container, {
       ...buildSharedChartOptions(initTheme, true),
-      width: Math.max(100, Math.floor(container.clientWidth)),
-      height: Math.max(60, Math.floor(container.clientHeight) || rsiHeight),
+      width: Math.max(100, Math.floor(rsiRect.width || container.clientWidth)),
+      height: Math.max(64, Math.floor(rsiRect.height || container.clientHeight) || 96),
     });
 
     rsiChart.priceScale('right').applyOptions({
       minimumWidth: 64,
-      scaleMargins: { top: 0.12, bottom: 0.12 },
+      scaleMargins: { top: 0.15, bottom: 0.1 },
     });
 
     const rsiSeries = rsiChart.addSeries(LineSeries, {
@@ -878,7 +879,7 @@ export function TvChartWorkspace(props: TvChartWorkspaceProps): JSX.Element {
       rsiChartRef.current = null;
       rsiChart.remove();
     };
-  }, [showRsiPane, rsiHeight, syncFloatingLegendDom]);
+  }, [showRsiPane, syncFloatingLegendDom]);
 
   // Toggle main chart bottom time axis visibility seamlessly when RSI sub-pane opens/closes
   useEffect(() => {
@@ -1248,11 +1249,15 @@ export function TvChartWorkspace(props: TvChartWorkspaceProps): JSX.Element {
           };
 
   const mainStageMinHeightClass =
-    compactMobile && !isMobileFullscreen ? 'min-h-[120px]' : 'min-h-[180px]';
+    compactMobile && !isMobileFullscreen ? 'min-h-[76px]' : 'min-h-[140px]';
+  const rsiPaneSizeClass =
+    compactMobile && !isMobileFullscreen
+      ? 'flex-[1.35] min-h-[82px] max-h-[104px]'
+      : 'flex-[1.05] min-h-[104px] max-h-[136px]';
 
   return (
     <section
-      className="tv-pane flex h-full w-full flex-col overflow-hidden"
+      className="tv-pane flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
       aria-label={`${etf.ticker} ${etf.name_zh} 专业看盘图表`}
     >
       {/* Toolbar Row 1: Symbol Header + Price + 1D% + Star + Mobile Fullscreen + Dual-Mode Engine Switch */}
@@ -1527,10 +1532,10 @@ export function TvChartWorkspace(props: TvChartWorkspaceProps): JSX.Element {
 
       {/* Main Chart Stage: Offline Quant Canvas OR Official TradingView Live Widget */}
       {isOfflineMode ? (
-        <div className="relative flex min-h-0 flex-1 flex-col bg-[var(--bg-surface)]">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-surface)]">
           {/* Primary Candlestick / Area + Volume + MA + Compare Pane */}
-          <div className={`relative w-full flex-1 ${mainStageMinHeightClass}`}>
-            <div ref={mainContainerRef} className="h-full w-full" />
+          <div className={`relative min-h-0 w-full flex-[3] overflow-hidden ${mainStageMinHeightClass}`}>
+            <div ref={mainContainerRef} className="absolute inset-0" />
 
             {/* 60fps Floating TV Crosshair Legend (Imperative DOM Ref Updates) */}
             <div
@@ -1687,10 +1692,9 @@ export function TvChartWorkspace(props: TvChartWorkspaceProps): JSX.Element {
           {/* Synchronized RSI(14) Sub-Pane separated by 1px var(--border-subtle) hairline */}
           {showRsiPane ? (
             <div
-              className="relative w-full shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-              style={{ height: `${rsiHeight}px` }}
+              className={`relative w-full overflow-hidden border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] ${rsiPaneSizeClass}`}
             >
-              <div ref={rsiContainerRef} className="h-full w-full" />
+              <div ref={rsiContainerRef} className="absolute inset-0" />
               <div
                 className="pointer-events-none absolute top-1 left-2 z-10 inline-flex items-center gap-1.5 rounded-[2px] bg-[var(--bg-surface)]/80 px-1.5 py-0.5 text-[10px] select-none"
                 aria-hidden="true"
@@ -1710,8 +1714,8 @@ export function TvChartWorkspace(props: TvChartWorkspaceProps): JSX.Element {
         </div>
       ) : (
         <div
-          className={`flex-1 w-full ${
-            compactMobile && !isMobileFullscreen ? 'min-h-[180px]' : 'min-h-[240px]'
+          className={`relative min-h-0 flex-1 w-full overflow-hidden ${
+            compactMobile && !isMobileFullscreen ? 'min-h-[150px]' : 'min-h-[220px]'
           }`}
         >
           <TvLiveWidget ticker={etf.ticker} nameZh={etf.name_zh} />
