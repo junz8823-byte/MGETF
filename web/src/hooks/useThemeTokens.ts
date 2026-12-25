@@ -17,21 +17,35 @@ import {
 
 export interface ChartThemeTokens {
   isDark: boolean;
+  canvas: string;
   bg: string;
   surface: string;
+  elevated: string;
+  borderSubtle: string;
+  borderStrong: string;
   textPrimary: string;
   textSecondary: string;
   textMuted: string;
   gridLine: string;
   axisLine: string;
+  crosshairLine: string;
+  crosshairLabelBg: string;
   up: string;
   down: string;
   upSoft: string;
   downSoft: string;
+  upVolume: string;
+  downVolume: string;
   accent: string;
   accentSoft: string;
+  ma20: string;
+  ma50: string;
   ma200: string;
+  compareSpy: string;
+  compareQqq: string;
+  rsiLine: string;
   high52w: string;
+  low52w: string;
   asOfLine: string;
   tooltipBg: string;
   tooltipBorder: string;
@@ -47,7 +61,7 @@ export interface ChartThemeTokens {
   };
 }
 
-interface ThemeContextValue {
+export interface ThemeContextValue {
   theme: ThemeMode;
   colorConvention: ColorConvention;
   setTheme: (next: ThemeMode) => void;
@@ -61,79 +75,111 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function computeChartTheme(theme: ThemeMode, convention: ColorConvention): ChartThemeTokens {
   const isDark = theme === 'dark';
-  const green = isDark ? '#22C55E' : '#15803D';
-  const red = isDark ? '#F43F5E' : '#DC2626';
-  const greenSoft = isDark ? 'rgba(34, 197, 94, 0.28)' : 'rgba(21, 128, 61, 0.22)';
-  const redSoft = isDark ? 'rgba(244, 63, 94, 0.28)' : 'rgba(220, 38, 38, 0.22)';
+  const green = '#089981';
+  const red = '#F23645';
+  const greenSoft = isDark ? 'rgba(8, 153, 129, 0.24)' : 'rgba(8, 153, 129, 0.18)';
+  const redSoft = isDark ? 'rgba(242, 54, 69, 0.24)' : 'rgba(242, 54, 69, 0.18)';
+  const greenVol = isDark ? 'rgba(8, 153, 129, 0.42)' : 'rgba(8, 153, 129, 0.36)';
+  const redVol = isDark ? 'rgba(242, 54, 69, 0.42)' : 'rgba(242, 54, 69, 0.36)';
 
   const up = convention === 'us' ? green : red;
   const down = convention === 'us' ? red : green;
   const upSoft = convention === 'us' ? greenSoft : redSoft;
   const downSoft = convention === 'us' ? redSoft : greenSoft;
+  const upVolume = convention === 'us' ? greenVol : redVol;
+  const downVolume = convention === 'us' ? redVol : greenVol;
 
   if (isDark) {
     return {
       isDark: true,
-      bg: '#0B0F17',
-      surface: '#111827',
-      textPrimary: '#F1F5F9',
-      textSecondary: '#94A3B8',
-      textMuted: '#64748B',
-      gridLine: 'rgba(148, 163, 184, 0.10)',
-      axisLine: '#263348',
+      canvas: '#131722',
+      bg: '#131722',
+      surface: '#1E222D',
+      elevated: '#2A2E39',
+      borderSubtle: '#2A2E39',
+      borderStrong: '#363A45',
+      textPrimary: '#D1D4DC',
+      textSecondary: '#9598A1',
+      textMuted: '#787B86',
+      gridLine: 'rgba(42, 46, 57, 0.72)',
+      axisLine: '#2A2E39',
+      crosshairLine: '#787B86',
+      crosshairLabelBg: '#363A45',
       up,
       down,
       upSoft,
       downSoft,
-      accent: '#38BDF8',
-      accentSoft: 'rgba(56, 189, 248, 0.16)',
+      upVolume,
+      downVolume,
+      accent: '#2962FF',
+      accentSoft: 'rgba(41, 98, 255, 0.16)',
+      ma20: '#2962FF',
+      ma50: '#FF9800',
       ma200: '#F59E0B',
-      high52w: '#94A3B8',
+      compareSpy: '#00BCD4',
+      compareQqq: '#38BDF8',
+      rsiLine: '#00BCD4',
+      high52w: '#089981',
+      low52w: '#F23645',
       asOfLine: '#F59E0B',
-      tooltipBg: '#161E2E',
-      tooltipBorder: '#334155',
+      tooltipBg: '#1E222D',
+      tooltipBorder: '#363A45',
       quadrants: {
-        leading: '#22C55E',
-        leadingBg: 'rgba(34, 197, 94, 0.055)',
+        leading: '#089981',
+        leadingBg: 'rgba(8, 153, 129, 0.08)',
         weakening: '#F59E0B',
-        weakeningBg: 'rgba(245, 158, 11, 0.055)',
-        lagging: '#F43F5E',
-        laggingBg: 'rgba(244, 63, 94, 0.055)',
-        improving: '#38BDF8',
-        improvingBg: 'rgba(56, 189, 248, 0.055)',
+        weakeningBg: 'rgba(245, 158, 11, 0.08)',
+        lagging: '#F23645',
+        laggingBg: 'rgba(242, 54, 69, 0.08)',
+        improving: '#2962FF',
+        improvingBg: 'rgba(41, 98, 255, 0.08)',
       },
     };
   }
 
   return {
     isDark: false,
-    bg: '#F8FAFC',
+    canvas: '#E0E3EB',
+    bg: '#FFFFFF',
     surface: '#FFFFFF',
-    textPrimary: '#0F172A',
-    textSecondary: '#475569',
-    textMuted: '#64748B',
-    gridLine: 'rgba(15, 23, 42, 0.07)',
-    axisLine: '#CBD5E1',
+    elevated: '#F0F3FA',
+    borderSubtle: '#E0E3EB',
+    borderStrong: '#CBD0DC',
+    textPrimary: '#131722',
+    textSecondary: '#434651',
+    textMuted: '#787B86',
+    gridLine: 'rgba(224, 227, 235, 0.85)',
+    axisLine: '#E0E3EB',
+    crosshairLine: '#787B86',
+    crosshairLabelBg: '#131722',
     up,
     down,
     upSoft,
     downSoft,
-    accent: '#0284C7',
-    accentSoft: 'rgba(2, 132, 199, 0.12)',
-    ma200: '#D97706',
-    high52w: '#64748B',
+    upVolume,
+    downVolume,
+    accent: '#2962FF',
+    accentSoft: 'rgba(41, 98, 255, 0.12)',
+    ma20: '#2962FF',
+    ma50: '#FF9800',
+    ma200: '#F59E0B',
+    compareSpy: '#00BCD4',
+    compareQqq: '#38BDF8',
+    rsiLine: '#2962FF',
+    high52w: '#089981',
+    low52w: '#F23645',
     asOfLine: '#D97706',
     tooltipBg: '#FFFFFF',
-    tooltipBorder: '#CBD5E1',
+    tooltipBorder: '#CBD0DC',
     quadrants: {
-      leading: '#15803D',
-      leadingBg: 'rgba(21, 128, 61, 0.055)',
-      weakening: '#B45309',
-      weakeningBg: 'rgba(180, 83, 9, 0.055)',
-      lagging: '#DC2626',
-      laggingBg: 'rgba(220, 38, 38, 0.055)',
-      improving: '#0369A1',
-      improvingBg: 'rgba(3, 105, 161, 0.055)',
+      leading: '#089981',
+      leadingBg: 'rgba(8, 153, 129, 0.07)',
+      weakening: '#F59E0B',
+      weakeningBg: 'rgba(245, 158, 11, 0.07)',
+      lagging: '#F23645',
+      laggingBg: 'rgba(242, 54, 69, 0.07)',
+      improving: '#2962FF',
+      improvingBg: 'rgba(41, 98, 255, 0.07)',
     },
   };
 }
@@ -144,7 +190,7 @@ function applyDocumentTokens(theme: ThemeMode, convention: ColorConvention): voi
   el.dataset.colorConvention = convention;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', theme === 'light' ? '#F8FAFC' : '#0B0F17');
+    meta.setAttribute('content', theme === 'light' ? '#E0E3EB' : '#131722');
   }
 }
 

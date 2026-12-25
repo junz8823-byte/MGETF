@@ -3,7 +3,7 @@ import { ANOMALY_LEVEL_META } from './metadata';
 
 export function formatPrice(val: number | null | undefined): string {
   if (val === null || val === undefined || !Number.isFinite(val)) return '—';
-  return val >= 100 ? val.toFixed(2) : val.toFixed(2);
+  return val.toFixed(2);
 }
 
 export function formatPct(val: number | null | undefined, showSign = true): string {
@@ -27,6 +27,14 @@ export function formatBp(val: number | null | undefined): string {
 export function formatRvol(val: number | null | undefined): string {
   if (val === null || val === undefined || !Number.isFinite(val)) return '—';
   return `${val.toFixed(2)}x`;
+}
+
+export function formatVolume(val: number | null | undefined): string {
+  if (val === null || val === undefined || !Number.isFinite(val) || val < 0) return '—';
+  if (val >= 1e9) return `${(val / 1e9).toFixed(2)}B`;
+  if (val >= 1e6) return `${(val / 1e6).toFixed(2)}M`;
+  if (val >= 1e3) return `${(val / 1e3).toFixed(1)}K`;
+  return `${Math.round(val)}`;
 }
 
 export function formatDollarVol(val: number | null | undefined): string {
@@ -97,6 +105,15 @@ export function getDirectionColorVar(val: number | null | undefined): string {
   return val > 0 ? 'var(--up)' : 'var(--down)';
 }
 
+const HORIZON_SCALE_MAP: Record<ReturnHorizon, number> = {
+  '1d': 3.5,
+  '5d': 6.0,
+  '1m': 10.0,
+  '3m': 16.0,
+  ytd: 28.0,
+  '1y': 32.0,
+};
+
 /**
  * Returns subtle calibrated background tint for HTML/CSS Grid heatmap cells,
  * keeping text contrast crisp across both dark and light modes.
@@ -105,18 +122,37 @@ export function getHeatCellBg(val: number | null | undefined, horizon: ReturnHor
   if (val === null || val === undefined || !Number.isFinite(val) || Math.abs(val) < 0.05) {
     return 'transparent';
   }
-  const scaleMap: Record<ReturnHorizon, number> = {
-    '1d': 3.5,
-    '5d': 6.0,
-    '1m': 10.0,
-    '3m': 16.0,
-    ytd: 28.0,
-    '1y': 32.0,
-  };
-  const ratio = Math.min(1, Math.abs(val) / scaleMap[horizon]);
-  // Keep alpha restrained (0.05 .. 0.24) so foreground numeral contrast stays >= 4.5:1
-  const alpha = (0.04 + ratio * 0.20).toFixed(3);
+  const ratio = Math.min(1, Math.abs(val) / HORIZON_SCALE_MAP[horizon]);
+  const alpha = (0.06 + ratio * 0.22).toFixed(3);
   return val > 0 ? `rgba(var(--up-rgb), ${alpha})` : `rgba(var(--down-rgb), ${alpha})`;
+}
+
+/**
+ * Computes authentic TradingView Pro solid fill hex/rgb color for ECharts Treemap tiles
+ * supporting both dark/light themes and US/CN directional color conventions.
+ */
+export function getTreemapCellColor(
+  val: number | null | undefined,
+  horizon: ReturnHorizon,
+  isDark = true,
+  convention: 'us' | 'cn' = 'us',
+): string {
+  const neutralRgb = isDark ? [42, 46, 57] : [224, 227, 235];
+  if (val === null || val === undefined || !Number.isFinite(val) || Math.abs(val) < 0.04) {
+    return `rgb(${neutralRgb[0]}, ${neutralRgb[1]}, ${neutralRgb[2]})`;
+  }
+
+  const isPositive = val > 0;
+  const useGreen = convention === 'us' ? isPositive : !isPositive;
+  // TV Emerald #089981 vs TV Crimson #F23645
+  const targetRgb = useGreen ? [8, 153, 129] : [242, 54, 69];
+  const ratio = Math.min(1, Math.pow(Math.abs(val) / HORIZON_SCALE_MAP[horizon], 0.8));
+  const weight = 0.24 + ratio * 0.76;
+
+  const r = Math.round(neutralRgb[0] + (targetRgb[0] - neutralRgb[0]) * weight);
+  const g = Math.round(neutralRgb[1] + (targetRgb[1] - neutralRgb[1]) * weight);
+  const b = Math.round(neutralRgb[2] + (targetRgb[2] - neutralRgb[2]) * weight);
+  return `rgb(${r}, ${g}, ${b})`;
 }
 
 /**

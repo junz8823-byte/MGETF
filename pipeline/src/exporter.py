@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import numpy as np
 import pandas as pd
 
 from src import SCHEMA_VERSION
@@ -31,6 +32,7 @@ DEFAULT_SCHEMA_DIR = REPO_ROOT / "config" / "schemas"
 ARCHIVE_FILENAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.json$")
 MAX_ARCHIVE_FILES = 60
 MAX_HISTORY_DAYS = 252
+DAILY_CANDLE_DAYS = 504
 SKIP_DEPLOY_FILENAME = ".skip_deploy"
 
 
@@ -265,38 +267,116 @@ def validate_output_dir(output_dir: Path, schema_dir: Path = DEFAULT_SCHEMA_DIR)
 
 
 def build_long_ticker_history(df: pd.DataFrame) -> list[list[Any]]:
-    """Build hybrid-granularity [date, close] points: daily for last 252 trading days, weekly prior (up to 10Y)."""
+    """Build hybrid-granularity [date, open, high, low, close, volume] bars: daily for last 504 trading days, weekly prior."""
     if df is None or df.empty or "Close" not in df.columns:
         return []
-    s = pd.to_numeric(df["Close"], errors="coerce").dropna()
-    s = s[s > 0]
-    if s.empty:
+
+    out = df.copy()
+    close_num = pd.to_numeric(out["Close"], errors="coerce").astype(float)
+    valid_close = close_num.notna() & np.isfinite(close_num) & (close_num > 0.0)
+    out = out.loc[valid_close].copy()
+    if out.empty:
         return []
-    idx = pd.DatetimeIndex(s.index)
+    out["Close"] = close_num.loc[valid_close]
+
+    idx = pd.DatetimeIndex(out.index)
     if idx.tz is not None:
         idx = idx.tz_localize(None)
-    s.index = idx.normalize()
-    s = s.sort_index()
-    s = s[~s.index.duplicated(keep="last")]
+    out.index = idx
+    out = out.sort_index(kind="mergesort")
+    out.index = pd.DatetimeIndex(out.index).normalize()
+    out = out[~out.index.duplicated(keep="last")]
 
-    if len(s) <= MAX_HISTORY_DAYS:
-        daily_part = s
-        weekly_part = pd.Series(dtype=float)
+    close_s = out["Close"]
+    cols: dict[str, pd.Series] = {"Close": close_s}
+    for col in ("Open", "High", "Low"):
+        if col in out.columns:
+            s_col = pd.to_numeric(out[col], errors="coerce").astype(float)
+            ok = s_col.notna() & np.isfinite(s_col) & (s_col > 0.0)
+            cols[col] = s_col.where(ok, close_s)
+        else:
+            cols[col] = close_s.copy()
+
+    max_oc = np.maximum(cols["Open"], cols["Close"])
+    min_oc = np.minimum(cols["Open"], cols["Close"])
+    cols["High"] = np.maximum(cols["High"], max_oc)
+    cols["Low"] = np.minimum(cols["Low"], min_oc)
+
+    if "Volume" in out.columns:
+        v_col = pd.to_numeric(out["Volume"], errors="coerce").astype(float)
+        v_ok = v_col.notna() & np.isfinite(v_col) & (v_col >= 0.0)
+        cols["Volume"] = v_col.where(v_ok, 0.0)
     else:
-        cutoff = len(s) - MAX_HISTORY_DAYS
-        older = s.iloc[:cutoff]
-        daily_part = s.iloc[cutoff:]
-        weekly_part = older.resample("W-FRI").last().dropna()
-        weekly_part = weekly_part[weekly_part.index < daily_part.index[0]]
+        cols["Volume"] = pd.Series(0.0, index=out.index, dtype=float)
 
-    points: list[list[Any]] = []
-    for dt, val in weekly_part.items():
-        if math.isfinite(float(val)):
-            points.append([dt.strftime("%Y-%m-%d"), round(float(val), 2)])
-    for dt, val in daily_part.items():
-        if math.isfinite(float(val)):
-            points.append([dt.strftime("%Y-%m-%d"), round(float(val), 2)])
-    return points
+    clean = pd.DataFrame(
+        {
+            "Open": cols["Open"],
+            "High": cols["High"],
+            "Low": cols["Low"],
+            "Close": cols["Close"],
+            "Volume": cols["Volume"],
+        },
+        index=out.index,
+    )
+
+    if len(clean) <= DAILY_CANDLE_DAYS:
+        daily_part = clean
+        weekly_part = clean.iloc[0:0]
+    else:
+        cutoff = len(clean) - DAILY_CANDLE_DAYS
+        older = clean.iloc[:cutoff]
+        daily_part = clean.iloc[cutoff:]
+
+        weekly_agg = older.resample("W-FRI").agg(
+            {
+                "Open": "first",
+                "High": "max",
+                "Low": "min",
+                "Close": "last",
+                "Volume": "sum",
+            }
+        )
+        actual_week_end = older.index.to_series().resample("W-FRI").max()
+        valid_weeks = weekly_agg["Close"].notna() & actual_week_end.notna()
+        weekly_part = weekly_agg.loc[valid_weeks].copy()
+        weekly_part.index = pd.DatetimeIndex(actual_week_end.loc[valid_weeks])
+        weekly_part = weekly_part.loc[weekly_part.index < daily_part.index[0]]
+        if not weekly_part.empty:
+            w_max_oc = np.maximum(weekly_part["Open"], weekly_part["Close"])
+            w_min_oc = np.minimum(weekly_part["Open"], weekly_part["Close"])
+            weekly_part["High"] = np.maximum(weekly_part["High"], w_max_oc)
+            weekly_part["Low"] = np.minimum(weekly_part["Low"], w_min_oc)
+
+    def _format_bars(frame: pd.DataFrame) -> list[list[Any]]:
+        bars: list[list[Any]] = []
+        for dt, o_raw, h_raw, l_raw, c_raw, v_raw in frame.itertuples(index=True, name=None):
+            o = float(o_raw)
+            h = float(h_raw)
+            low_v = float(l_raw)
+            c = float(c_raw)
+            v = float(v_raw)
+            if not (
+                math.isfinite(o)
+                and math.isfinite(h)
+                and math.isfinite(low_v)
+                and math.isfinite(c)
+                and math.isfinite(v)
+                and o > 0.0
+                and h > 0.0
+                and low_v > 0.0
+                and c > 0.0
+                and v >= 0.0
+            ):
+                continue
+            o_r = round(o, 2)
+            c_r = round(c, 2)
+            h_r = max(round(h, 2), o_r, c_r)
+            l_r = min(round(low_v, 2), o_r, c_r)
+            bars.append([pd.Timestamp(dt).strftime("%Y-%m-%d"), o_r, h_r, l_r, c_r, int(round(v))])
+        return bars
+
+    return _format_bars(weekly_part) + _format_bars(daily_part)
 
 
 def export_snapshot_bundle(
@@ -412,7 +492,7 @@ def export_snapshot_bundle(
                 {
                     "ticker": tk,
                     "as_of": pts[-1][0],
-                    "granularity": "daily_1y_weekly_prior",
+                    "granularity": "ohlcv_daily_2y_weekly_10y",
                     "points": pts,
                 }
             )

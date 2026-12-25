@@ -22,29 +22,67 @@ export function PctText({
   );
 }
 
+/**
+ * Authentic TradingView solid directional percentage pill:
+ * Solid --up / --down fill with crisp #FFFFFF text when |value| >= 0.05%,
+ * neutral muted pill near 0% or missing.
+ */
+export function TvChangePill({
+  value,
+  className = 'w-[62px]',
+}: {
+  value: number | null | undefined;
+  className?: string;
+}) {
+  const isSignificant =
+    value !== null && value !== undefined && Number.isFinite(value) && Math.abs(value) >= 0.05;
+  const isPositive = isSignificant && (value ?? 0) > 0;
+
+  return (
+    <span
+      className={`inline-flex h-[22px] items-center justify-end rounded-[3px] px-1.5 font-mono-num text-[11px] font-semibold leading-none select-none ${className}`}
+      style={
+        isSignificant
+          ? {
+              backgroundColor: isPositive ? 'var(--up)' : 'var(--down)',
+              color: '#FFFFFF',
+            }
+          : {
+              backgroundColor: 'var(--bg-elevated)',
+              color: 'var(--text-secondary)',
+            }
+      }
+    >
+      {formatPct(value, true)}
+    </span>
+  );
+}
+
 export function TickerPill({
   ticker,
   onClick,
   size = 'sm',
+  active = false,
 }: {
   ticker: string;
   onClick?: (ticker: string) => void;
   size?: 'xs' | 'sm';
+  active?: boolean;
 }) {
   const isIndex = ticker.startsWith('^');
   const sizeClass =
     size === 'xs'
-      ? 'px-1.5 py-0.5 text-[11px] leading-tight'
-      : 'px-2 py-0.5 text-xs leading-tight';
+      ? 'h-[20px] px-1.5 text-[11px]'
+      : 'h-[22px] px-2 text-xs';
 
   if (isIndex || !onClick) {
     return (
       <span
-        className={`inline-flex items-center rounded border font-mono-num font-semibold ${sizeClass}`}
+        className={`inline-flex items-center rounded-[3px] border font-mono-num font-semibold leading-none ${sizeClass}`}
         style={{
-          backgroundColor: 'var(--bg-elevated)',
-          borderColor: 'var(--border-subtle)',
-          color: 'var(--text-primary)',
+          backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+          borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
+          color: active ? 'var(--accent)' : 'var(--text-primary)',
         }}
       >
         {ticker}
@@ -59,14 +97,14 @@ export function TickerPill({
         e.stopPropagation();
         onClick(ticker);
       }}
-      className={`inline-flex items-center rounded border font-mono-num font-semibold transition-colors duration-150 hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] ${sizeClass}`}
+      className={`inline-flex items-center rounded-[3px] border font-mono-num font-semibold leading-none transition-all duration-120 active:scale-[0.98] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] ${sizeClass}`}
       style={{
-        backgroundColor: 'var(--bg-elevated)',
-        borderColor: 'var(--border-subtle)',
-        color: 'var(--text-primary)',
+        backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+        borderColor: active ? 'var(--accent-border)' : 'var(--border-subtle)',
+        color: active ? 'var(--accent)' : 'var(--text-primary)',
       }}
     >
-      ${ticker}
+      {ticker}
     </button>
   );
 }
@@ -92,11 +130,11 @@ export function RangePositionBar({
       aria-label={`52周区间水位 ${pct}%`}
     >
       <div
-        className={`relative h-1.5 overflow-hidden rounded-full ${widthClass}`}
+        className={`relative h-[5px] overflow-hidden rounded-[2px] ${widthClass}`}
         style={{ backgroundColor: 'var(--bg-active)' }}
       >
         <div
-          className="h-full rounded-full transition-[width] duration-200"
+          className="h-full rounded-[2px] transition-[width] duration-200"
           style={{ width: `${pct}%`, backgroundColor: fillColor }}
         />
       </div>
@@ -124,7 +162,7 @@ export function VolumeActionBadge({ action }: { action: VolumeAction }) {
 
   return (
     <span
-      className="inline-flex items-center whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-medium leading-tight"
+      className="inline-flex items-center whitespace-nowrap rounded-[3px] border px-1.5 py-0.5 text-[11px] font-medium leading-tight"
       style={{ backgroundColor: s.bg, color: s.color, borderColor: s.border }}
     >
       {meta.label}
@@ -145,7 +183,7 @@ export function QuadrantBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded font-medium leading-tight ${
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[3px] font-medium leading-tight ${
         compact ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-0.5 text-xs'
       }`}
       style={{ backgroundColor: bgVar, color: colorVar }}
@@ -171,7 +209,7 @@ export function TrendBadge({ state }: { state: TrendState }) {
 
   return (
     <span
-      className="inline-flex items-center whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium leading-tight"
+      className="inline-flex items-center whitespace-nowrap rounded-[3px] px-1.5 py-0.5 text-[11px] font-medium leading-tight"
       style={{ backgroundColor: s.bg, color: s.color }}
     >
       {meta.label}
@@ -189,59 +227,65 @@ export function SectionHeader({
   right?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-      <div className="flex items-baseline gap-2.5 min-w-0">
-        <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] truncate">
+    <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+      <div className="flex items-baseline gap-2 min-w-0">
+        <h2 className="text-[13px] sm:text-[14px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] truncate">
           {title}
         </h2>
         {subtitle && (
-          <span className="text-xs text-[var(--text-muted)] truncate hidden sm:inline">
+          <span className="text-[11px] text-[var(--text-muted)] truncate hidden sm:inline">
             {subtitle}
           </span>
         )}
       </div>
-      {right && <div className="flex items-center gap-2 shrink-0">{right}</div>}
+      {right && <div className="flex items-center gap-1.5 shrink-0">{right}</div>}
     </div>
   );
 }
 
 export function DashboardSkeleton() {
   return (
-    <div className="space-y-4 py-4" aria-busy="true" aria-label="正在加载行情快照">
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} className="terminal-panel p-2.5 h-[68px]">
-            <div className="skeleton-box h-3 w-12 mb-2" />
-            <div className="skeleton-box h-4 w-16" />
+    <div
+      className="w-full h-full p-3 space-y-2.5"
+      aria-busy="true"
+      aria-label="正在加载行情工作台"
+    >
+      <div className="tv-pane p-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <div className="skeleton-box h-5 w-16" />
+          <div className="skeleton-box h-5 w-28" />
+          <div className="skeleton-box h-5 w-20 hidden sm:block" />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <div className="skeleton-box h-5 w-24" />
+          <div className="skeleton-box h-5 w-20 hidden md:block" />
+        </div>
+      </div>
+
+      <div className="tv-pane p-3 h-[340px] sm:h-[420px] flex flex-col justify-between">
+        <div className="flex items-center gap-2">
+          <div className="skeleton-box h-4 w-48" />
+        </div>
+        <div className="flex-1 my-4 grid grid-cols-12 items-end gap-1.5 opacity-70">
+          {Array.from({ length: 12 }).map((_, i) => (
+            <div
+              key={i}
+              className="skeleton-box w-full"
+              style={{ height: `${32 + ((i * 19) % 58)}%` }}
+            />
+          ))}
+        </div>
+        <div className="skeleton-box h-4 w-full" />
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="tv-pane p-2.5 h-[84px] space-y-2">
+            <div className="skeleton-box h-3.5 w-24" />
+            <div className="skeleton-box h-3 w-full" />
+            <div className="skeleton-box h-3 w-3/4" />
           </div>
         ))}
-      </div>
-      <div className="terminal-panel p-4 h-[196px]">
-        <div className="skeleton-box h-4 w-36 mb-4" />
-        <div className="space-y-2.5">
-          <div className="skeleton-box h-3.5 w-full" />
-          <div className="skeleton-box h-3.5 w-11/12" />
-          <div className="skeleton-box h-3.5 w-4/5" />
-          <div className="skeleton-box h-3.5 w-10/12" />
-        </div>
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="terminal-panel p-4 h-[290px]">
-          <div className="skeleton-box h-4 w-40 mb-4" />
-          <div className="space-y-2.5">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="skeleton-box h-8 w-full" />
-            ))}
-          </div>
-        </div>
-        <div className="terminal-panel p-4 h-[290px]">
-          <div className="skeleton-box h-4 w-40 mb-4" />
-          <div className="space-y-2.5">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="skeleton-box h-8 w-full" />
-            ))}
-          </div>
-        </div>
       </div>
     </div>
   );

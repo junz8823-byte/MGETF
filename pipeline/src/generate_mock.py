@@ -5,8 +5,9 @@ Produces:
 - `web/mock-data/latest.json`
 - `web/mock-data/archive/2026-12-16.json`, `2026-12-17.json`, `2026-12-18.json`
 - `web/mock-data/history/<group>.json` (9 groups x 252 trading days)
+- `web/mock-data/history/tickers/<TICKER>.json` (128 ETFs x hybrid 6-tuple OHLCV: 504d daily + ~219w weekly)
 
-All metrics are computed deterministically from simulated 2-year OHLCV series
+All metrics are computed deterministically from simulated ~6-year OHLCV series
 using the exact v2.0.1 blueprint formulas, then double-validated against both
 Pydantic v2 models and exported JSON Schemas (`config/schemas/*.schema.json`).
 
@@ -29,6 +30,7 @@ import numpy as np
 import pandas as pd
 
 from src import SCHEMA_VERSION
+from src.exporter import DAILY_CANDLE_DAYS, build_long_ticker_history
 from src.models import (
     ALL_HISTORY_GROUPS,
     DailySnapshot,
@@ -46,6 +48,7 @@ MOCK_DIR = REPO_ROOT / "web" / "mock-data"
 
 ARCHIVE_DATES = ("2026-12-16", "2026-12-17", "2026-12-18")
 LATEST_DATE = ARCHIVE_DATES[-1]
+MOCK_TRADING_DAYS = 1560
 
 
 # Base price, annualized drift, daily vol, base dollar volume (USD), factor loadings
@@ -179,10 +182,10 @@ SCRIPTED_DAYS: dict[str, dict[str, tuple[float, float, float]]] = {
 }
 
 
-def get_trading_dates(end_date: str, count: int = 504) -> pd.DatetimeIndex:
+def get_trading_dates(end_date: str, count: int = MOCK_TRADING_DAYS) -> pd.DatetimeIndex:
     """Fetch `count` real XNYS sessions ending on `end_date`, with weekday fallback."""
     end_ts = pd.Timestamp(end_date)
-    start_ts = end_ts - pd.Timedelta(days=int(count * 1.6))
+    start_ts = end_ts - pd.Timedelta(days=int(count * 1.65) + 15)
     try:
         cal = xcals.get_calendar("XNYS")
         sessions = cal.sessions_in_range(start_ts, end_ts)
@@ -236,23 +239,45 @@ def simulate_ohlcv(
     dates: pd.DatetimeIndex,
     seed: int = 20261218,
 ) -> dict[str, pd.DataFrame]:
-    """Generate correlated 2Y OHLCV DataFrames for all 128 ETFs."""
+    """Generate correlated ~6Y OHLCV DataFrames for all 128 ETFs (preserving trailing 2Y seed trajectory)."""
     rng = np.random.default_rng(seed)
-    n = len(dates)
-    # 6 macro latent daily factors (mildly smooth AR(1) momentum overlay + white noise)
-    raw_factors = rng.normal(0.0, 0.0075, size=(n, 6))
+    n_total = len(dates)
+    n_tail = min(n_total, DAILY_CANDLE_DAYS)
+    n_prior = n_total - n_tail
+    tail_dates = dates[-n_tail:]
+
+    # 6 macro latent daily factors for trailing 2Y window
+    raw_factors = rng.normal(0.0, 0.0075, size=(n_tail, 6))
     raw_factors[:, 2] *= 0.65  # bond duration factor
     raw_factors[:, 3] *= 1.15  # commodity factor
     raw_factors[:, 4] *= 0.95  # intl factor
     raw_factors[:, 5] *= 2.40  # crypto factor
     # Add gentle trend waves so RRG trajectories rotate smoothly across quadrants
-    t = np.linspace(0.0, 4.0 * np.pi, n)
+    t = np.linspace(0.0, 4.0 * np.pi, n_tail)
     raw_factors[:, 1] += 0.00055 * np.sin(t + 0.3)
     raw_factors[:, 2] += 0.00035 * np.cos(t * 0.9)
     raw_factors[:, 3] += 0.00050 * np.sin(t * 0.8 + 1.4)
     raw_factors[:, 4] += 0.00045 * np.cos(t * 1.1 + 0.7)
 
-    date_to_idx = {d.strftime("%Y-%m-%d"): idx for idx, d in enumerate(dates)}
+    # Prior multi-year macro latent factors (~4+ years prior to trailing 2Y)
+    rng_prior = np.random.default_rng(seed + 10_000)
+    if n_prior > 0:
+        raw_factors_prior = rng_prior.normal(0.0, 0.0075, size=(n_prior, 6))
+        raw_factors_prior[:, 2] *= 0.65
+        raw_factors_prior[:, 3] *= 1.15
+        raw_factors_prior[:, 4] *= 0.95
+        raw_factors_prior[:, 5] *= 2.20
+        t_prior = np.linspace(0.0, (n_prior / 252.0) * 2.0 * np.pi, n_prior)
+        raw_factors_prior[:, 0] += 0.00040 * np.sin(t_prior * 0.65)
+        raw_factors_prior[:, 1] += 0.00055 * np.sin(t_prior + 0.3)
+        raw_factors_prior[:, 2] += 0.00035 * np.cos(t_prior * 0.9)
+        raw_factors_prior[:, 3] += 0.00050 * np.sin(t_prior * 0.8 + 1.4)
+        raw_factors_prior[:, 4] += 0.00045 * np.cos(t_prior * 1.1 + 0.7)
+    else:
+        raw_factors_prior = np.zeros((0, 6), dtype=float)
+        t_prior = np.zeros(0, dtype=float)
+
+    tail_date_to_idx = {d.strftime("%Y-%m-%d"): idx for idx, d in enumerate(tail_dates)}
     frames: dict[str, pd.DataFrame] = {}
 
     for etf in etfs:
@@ -268,18 +293,18 @@ def simulate_ohlcv(
         phase = rng.uniform(0.0, 2.0 * np.pi)
         wave = 0.00035 * np.sin(t * rng.uniform(0.7, 1.3) + phase)
         if "ultra_low_vol_cash" in etf.flags:
-            wave = np.zeros(n)
+            wave = np.zeros(n_tail)
 
         sys_ret = raw_factors @ beta_vec * (vol / 0.011)
-        idio_ret = rng.normal(drift / 252.0, vol * 0.65, size=n) + wave
+        idio_ret = rng.normal(drift / 252.0, vol * 0.65, size=n_tail) + wave
         daily_ret = np.clip(sys_ret * 0.65 + idio_ret, -0.14, 0.14)
 
         # Apply scripted archive-day moves
-        rvol_mult = np.ones(n, dtype=float)
-        close_bias = rng.uniform(-0.65, 0.65, size=n)
+        rvol_mult = np.ones(n_tail, dtype=float)
+        close_bias = rng.uniform(-0.65, 0.65, size=n_tail)
         for day_str, day_map in SCRIPTED_DAYS.items():
-            if day_str in date_to_idx and etf.ticker in day_map:
-                idx = date_to_idx[day_str]
+            if day_str in tail_date_to_idx and etf.ticker in day_map:
+                idx = tail_date_to_idx[day_str]
                 ret_ov, rv_m, c_bias = day_map[etf.ticker]
                 daily_ret[idx] = ret_ov
                 rvol_mult[idx] = rv_m
@@ -287,24 +312,69 @@ def simulate_ohlcv(
 
         # Build prices anchored so final close lands near realistic base_price
         cum = np.cumprod(1.0 + daily_ret)
-        close_arr = base_price * (cum / cum[-1])
-        close_arr = np.maximum(close_arr, 1.5)
+        close_tail = base_price * (cum / cum[-1])
+        close_tail = np.maximum(close_tail, 1.5)
 
-        prev_close = np.concatenate([[close_arr[0]], close_arr[:-1]])
-        intraday_amp = np.maximum(np.abs(daily_ret) * 1.45, vol * rng.uniform(0.55, 1.15, size=n))
-        span = np.maximum(prev_close * intraday_amp, close_arr * 0.0008)
+        prev_close_tail = np.concatenate([[close_tail[0]], close_tail[:-1]])
+        intraday_amp_tail = np.maximum(
+            np.abs(daily_ret) * 1.45, vol * rng.uniform(0.55, 1.15, size=n_tail)
+        )
+        span_tail = np.maximum(prev_close_tail * intraday_amp_tail, close_tail * 0.0008)
 
         # Construct High / Low around Close consistent with close_bias
         # clv ~ (2*C - H - L) / (H - L) => H = C + span*(1 - bias)/2, L = C - span*(1 + bias)/2
-        b = np.clip(close_bias, -0.92, 0.92)
-        high_arr = np.maximum(close_arr + span * (1.0 - b) * 0.5, close_arr)
-        low_arr = np.maximum(np.minimum(close_arr - span * (1.0 + b) * 0.5, close_arr), 0.1)
-        open_arr = np.clip(prev_close * (1.0 + daily_ret * 0.35), low_arr, high_arr)
+        b_tail = np.clip(close_bias, -0.92, 0.92)
+        high_tail = np.maximum(close_tail + span_tail * (1.0 - b_tail) * 0.5, close_tail)
+        low_tail = np.maximum(
+            np.minimum(close_tail - span_tail * (1.0 + b_tail) * 0.5, close_tail), 0.1
+        )
+        open_tail = np.clip(prev_close_tail * (1.0 + daily_ret * 0.35), low_tail, high_tail)
 
         # Log-normal realistic daily volume scaled by scripted rvol multipliers
-        vol_noise = rng.lognormal(mean=0.0, sigma=0.22, size=n)
+        vol_noise_tail = rng.lognormal(mean=0.0, sigma=0.22, size=n_tail)
         base_shares = dvol / base_price
-        volume_arr = np.maximum(np.round(base_shares * vol_noise * rvol_mult), 1000).astype(int)
+        volume_tail = np.maximum(np.round(base_shares * vol_noise_tail * rvol_mult), 1000).astype(
+            int
+        )
+
+        if n_prior > 0:
+            phase_p = rng_prior.uniform(0.0, 2.0 * np.pi)
+            wave_p = 0.00035 * np.sin(t_prior * rng_prior.uniform(0.7, 1.3) + phase_p)
+            if "ultra_low_vol_cash" in etf.flags:
+                wave_p = np.zeros(n_prior)
+            drift_p = float(np.clip(drift, -0.14, 0.20))
+            sys_ret_p = raw_factors_prior @ beta_vec * (vol / 0.011)
+            idio_ret_p = rng_prior.normal(drift_p / 252.0, vol * 0.65, size=n_prior) + wave_p
+            daily_ret_p = np.clip(sys_ret_p * 0.65 + idio_ret_p, -0.14, 0.14)
+
+            anchor_end = float(close_tail[0]) / max(1.0 + float(daily_ret[0]), 0.2)
+            cum_p = np.cumprod(1.0 + daily_ret_p)
+            close_p = np.maximum(anchor_end * (cum_p / cum_p[-1]), 1.5)
+
+            prev_close_p = np.concatenate([[close_p[0]], close_p[:-1]])
+            amp_p = np.maximum(
+                np.abs(daily_ret_p) * 1.45, vol * rng_prior.uniform(0.55, 1.15, size=n_prior)
+            )
+            span_p = np.maximum(prev_close_p * amp_p, close_p * 0.0008)
+            b_p = np.clip(rng_prior.uniform(-0.65, 0.65, size=n_prior), -0.92, 0.92)
+            high_p = np.maximum(close_p + span_p * (1.0 - b_p) * 0.5, close_p)
+            low_p = np.maximum(np.minimum(close_p - span_p * (1.0 + b_p) * 0.5, close_p), 0.1)
+            open_p = np.clip(prev_close_p * (1.0 + daily_ret_p * 0.35), low_p, high_p)
+
+            vol_noise_p = rng_prior.lognormal(mean=0.0, sigma=0.22, size=n_prior)
+            volume_p = np.maximum(np.round(base_shares * vol_noise_p), 1000).astype(int)
+
+            open_arr = np.concatenate([open_p, open_tail])
+            high_arr = np.concatenate([high_p, high_tail])
+            low_arr = np.concatenate([low_p, low_tail])
+            close_arr = np.concatenate([close_p, close_tail])
+            volume_arr = np.concatenate([volume_p, volume_tail])
+        else:
+            open_arr = open_tail
+            high_arr = high_tail
+            low_arr = low_tail
+            close_arr = close_tail
+            volume_arr = volume_tail
 
         df = pd.DataFrame(
             {
@@ -1416,7 +1486,7 @@ def dump_json(obj: Any, *, pretty: bool = False) -> str:
 
 
 def validate_mock_outputs(output_dir: Path, schema_dir: Path) -> None:
-    """Validate every generated JSON against both JSON Schema and Pydantic v2."""
+    """Validate every generated JSON against JSON Schema, Pydantic v2, and 6-tuple OHLCV invariants."""
     manifest_schema = json.loads((schema_dir / "manifest.schema.json").read_text(encoding="utf-8"))
     latest_schema = json.loads((schema_dir / "latest.schema.json").read_text(encoding="utf-8"))
     history_schema = json.loads((schema_dir / "history.schema.json").read_text(encoding="utf-8"))
@@ -1425,12 +1495,11 @@ def validate_mock_outputs(output_dir: Path, schema_dir: Path) -> None:
     v_latest = jsonschema.Draft202012Validator(latest_schema)
     v_history = jsonschema.Draft202012Validator(history_schema)
 
+    def _reject_const(c: str) -> Any:
+        raise ValueError(f"Illegal JSON constant {c} in {output_dir}")
+
     def _check_file(path: Path, validator: jsonschema.Draft202012Validator, model_cls: Any) -> Any:
         raw = path.read_text(encoding="utf-8")
-        # Ensure strict JSON without NaN / Infinity
-        def _reject_const(c: str) -> Any:
-            raise ValueError(f"Illegal JSON constant {c} in {path}")
-
         data = json.loads(raw, parse_constant=_reject_const)
         validator.validate(data)
         return model_cls.model_validate(data)
@@ -1449,9 +1518,46 @@ def validate_mock_outputs(output_dir: Path, schema_dir: Path) -> None:
 
     assert total_hist_tickers == 128, f"Expected 128 ETFs across 9 history groups, got {total_hist_tickers}"
     assert len(latest.etfs) == 128, f"Expected 128 ETFs in latest.json, got {len(latest.etfs)}"
+
+    tickers_dir = output_dir / "history" / "tickers"
+    assert tickers_dir.is_dir(), f"Missing tickers directory: {tickers_dir}"
+    expected_tickers = {e.ticker for e in latest.etfs if not e.ticker.startswith("^")}
+    assert len(expected_tickers) == 128, f"Expected 128 ETF tickers, got {len(expected_tickers)}"
+    actual_files = {p.name for p in tickers_dir.iterdir() if p.is_file()}
+    expected_files = {f"{tk}.json" for tk in expected_tickers}
+    assert actual_files == expected_files, (
+        f"Ticker files mismatch: missing={sorted(expected_files - actual_files)}, "
+        f"stale={sorted(actual_files - expected_files)}"
+    )
+
+    min_bars = 10**9
+    max_bars = 0
+    for tk in sorted(expected_tickers):
+        t_path = tickers_dir / f"{tk}.json"
+        t_data = json.loads(t_path.read_text(encoding="utf-8"), parse_constant=_reject_const)
+        assert t_data["ticker"] == tk
+        assert t_data["as_of"] == LATEST_DATE
+        assert t_data["granularity"] == "ohlcv_daily_2y_weekly_10y"
+        pts = t_data["points"]
+        assert isinstance(pts, list) and len(pts) > 650, f"{tk}: expected >650 bars, got {len(pts)}"
+        min_bars = min(min_bars, len(pts))
+        max_bars = max(max_bars, len(pts))
+        prev_d = ""
+        for bar in pts:
+            assert isinstance(bar, list) and len(bar) == 6, f"{tk}: invalid bar {bar}"
+            d_str, o, h, low_v, c, v = bar
+            assert isinstance(d_str, str) and d_str > prev_d, f"{tk}: non-ascending date {d_str}"
+            prev_d = d_str
+            assert low_v > 0 and o > 0 and c > 0 and h > 0, f"{tk}: non-positive price in {bar}"
+            assert low_v <= min(o, c) and max(o, c) <= h, f"{tk}: envelope violation in {bar}"
+            assert isinstance(v, int) and not isinstance(v, bool) and v >= 0, (
+                f"{tk}: invalid volume in {bar}"
+            )
+
     print(
         f"Validated 100% PASS: manifest + latest + {len(manifest.available_dates)} archives + "
-        f"{len(manifest.history_groups)} history groups (252d x {total_hist_tickers} ETFs)"
+        f"{len(manifest.history_groups)} history groups (252d x {total_hist_tickers} ETFs) + "
+        f"{len(expected_tickers)} ticker OHLCV packs ({min_bars}..{max_bars} bars each)"
     )
 
 
@@ -1459,7 +1565,7 @@ def generate_all(output_dir: Path = MOCK_DIR) -> None:
     cfg = UniverseConfig.model_validate(json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
     all_etfs = list(cfg.etfs) + list(cfg.watchlist_extra)
 
-    dates = get_trading_dates(LATEST_DATE, count=504)
+    dates = get_trading_dates(LATEST_DATE, count=MOCK_TRADING_DAYS)
     frames = simulate_ohlcv(all_etfs, dates)
     spy_df = frames["SPY"]
 
@@ -1470,7 +1576,8 @@ def generate_all(output_dir: Path = MOCK_DIR) -> None:
     for etf in all_etfs:
         grouped_etfs[etf.history_group].append(etf)
 
-    (output_dir / "history").mkdir(parents=True, exist_ok=True)
+    tickers_dir = output_dir / "history" / "tickers"
+    tickers_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "archive").mkdir(parents=True, exist_ok=True)
 
     hasher = hashlib.sha256()
@@ -1582,9 +1689,32 @@ def generate_all(output_dir: Path = MOCK_DIR) -> None:
 
     build_hash = hasher.hexdigest()[:12]
 
-    # Write history files
+    # Write 9 history group files
     for grp, payload in history_payloads.items():
         (output_dir / "history" / f"{grp}.json").write_text(payload, encoding="utf-8")
+
+    # Write per-ticker 6-tuple OHLCV hybrid history files and prune stale files
+    expected_ticker_files: set[str] = set()
+    for etf in all_etfs:
+        if etf.ticker.startswith("^"):
+            continue
+        pts = build_long_ticker_history(frames[etf.ticker])
+        assert pts, f"Empty long ticker history for {etf.ticker}"
+        fname = f"{etf.ticker}.json"
+        expected_ticker_files.add(fname)
+        ticker_payload = dump_json(
+            {
+                "ticker": etf.ticker,
+                "as_of": pts[-1][0],
+                "granularity": "ohlcv_daily_2y_weekly_10y",
+                "points": pts,
+            }
+        )
+        (tickers_dir / fname).write_text(ticker_payload, encoding="utf-8")
+
+    for existing_fp in list(tickers_dir.iterdir()):
+        if existing_fp.is_file() and existing_fp.name not in expected_ticker_files:
+            existing_fp.unlink()
 
     # Stamp build_hash, validate via Pydantic, write archive/* and latest.json
     latest_payload = ""

@@ -1,7 +1,13 @@
-import './v4/styles.css';
-import { mountV4App } from './v4/mountV4';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import './index.css';
+import App from './App';
 
 const rootEl = document.getElementById('root');
 if (rootEl) {
-  mountV4App(rootEl);
+  createRoot(rootEl).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
 }

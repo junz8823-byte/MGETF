@@ -2,6 +2,7 @@ import type {
   AiBulletTag,
   AnomalyLevel,
   CategoryId,
+  ChartTimeframe,
   DashboardTab,
   FlagType,
   IndexZone,
@@ -28,15 +29,26 @@ export const DEFAULT_WATCHLIST: readonly string[] = [
 
 export const MAX_WATCHLIST_SIZE = 40;
 
+export const CHART_TIMEFRAMES: readonly ChartTimeframe[] = [
+  '1M',
+  '3M',
+  '6M',
+  'YTD',
+  '1Y',
+  '2Y',
+  '5Y',
+  '10Y',
+];
+
 export const DASHBOARD_TABS: ReadonlyArray<{
   id: DashboardTab;
   label: string;
   shortLabel: string;
 }> = [
-  { id: 'overview', label: '总览', shortLabel: '总览' },
-  { id: 'macro', label: '宏观跨资产', shortLabel: '宏观' },
-  { id: 'rotation', label: '轮动与异动', shortLabel: '轮动' },
-  { id: 'valuation', label: '定投估值池', shortLabel: '估值' },
+  { id: 'terminal', label: '看盘工作台', shortLabel: '看盘台' },
+  { id: 'heatmap', label: '全景热力与轮动', shortLabel: '热力' },
+  { id: 'valuation', label: '定投估值与持仓', shortLabel: '定投' },
+  { id: 'macro', label: '宏观温度与早报', shortLabel: '宏观' },
 ];
 
 export const CATEGORIES: ReadonlyArray<{
@@ -163,12 +175,32 @@ export const ANOMALY_LEVEL_META: Record<
 
 export const RRG_QUADRANT_META: Record<
   RrgQuadrant,
-  { label: string; enLabel: string; desc: string }
+  { label: string; enLabel: string; plainLabel: string; desc: string }
 > = {
-  leading: { label: '领涨', enLabel: 'Leading', desc: '强于基准且动能向上' },
-  weakening: { label: '转弱', enLabel: 'Weakening', desc: '仍强于基准但动能回落' },
-  lagging: { label: '落后', enLabel: 'Lagging', desc: '弱于基准且动能承压' },
-  improving: { label: '改善', enLabel: 'Improving', desc: '弱于基准但动能回升' },
+  leading: {
+    label: '领涨',
+    enLabel: 'Leading',
+    plainLabel: '领涨强势（顺势持有）',
+    desc: '强于基准且动能向上',
+  },
+  weakening: {
+    label: '转弱',
+    enLabel: 'Weakening',
+    plainLabel: '高位转弱（注意止盈）',
+    desc: '仍强于基准但动能回落',
+  },
+  lagging: {
+    label: '落后',
+    enLabel: 'Lagging',
+    plainLabel: '弱势挨打（暂避锋芒）',
+    desc: '弱于基准且动能承压',
+  },
+  improving: {
+    label: '改善',
+    enLabel: 'Improving',
+    plainLabel: '底部回暖（左侧关注）',
+    desc: '弱于基准但动能回升',
+  },
 };
 
 export const TREND_STATE_META: Record<
@@ -191,6 +223,14 @@ export const AI_BULLET_TAG_LABELS: Record<AiBulletTag, string> = {
 };
 
 export const FLAG_BADGE_META: Partial<Record<FlagType, { label: string; tooltip: string }>> = {
+  benchmark: {
+    label: '核心基准锚',
+    tooltip: '标普 500 全市场核心基准锚（相对强弱 RS=100 原点）',
+  },
+  high_dividend: {
+    label: '高股息红利',
+    tooltip: '聚焦高分红与现金流质量，适合长期现金流与防御底仓配置',
+  },
   commodity_futures: {
     label: '期货展期',
     tooltip: '期货合约展期可能带来升贴水损耗，长线定投需留意跟踪偏离',
@@ -209,14 +249,117 @@ export const FLAG_BADGE_META: Partial<Record<FlagType, { label: string; tooltip:
   },
   covered_call_income: {
     label: '备兑收益',
-    tooltip: '含期权备兑派息策略，净值涨幅受行权上限约束',
+    tooltip: '含期权备兑派息策略，按月高频分红但净值暴涨弹性受行权上限约束',
   },
   ultra_low_vol_cash: {
     label: '现金管理',
     tooltip: '超短久期/现金类极低波动资产，不参与量价异动排名',
   },
+  credit_risk_anchor: {
+    label: '信用利差锚',
+    tooltip: '高收益企业债风险温度计，对企业违约预期与流动性高度敏感',
+  },
+  low_vol_credit: {
+    label: '浮息信贷',
+    tooltip: '浮动利率贷款资产，利率久期极短但含企业信用敞口',
+  },
+  fx_low_vol: {
+    label: '汇率锚',
+    tooltip: '主权货币汇率跟踪工具，波动率低于股票，反映宏观利差与避险流向',
+  },
   crypto_spot: {
     label: '加密现货',
-    tooltip: '现货数字资产 ETF，高波动特征',
+    tooltip: '现货数字资产 ETF，高弹性高波动特征，请注意仓位控险',
+  },
+  crypto_equity: {
+    label: '加密股票',
+    tooltip: '数字资产矿企与交易生态股票组合，弹性通常放大现货波动',
   },
 };
+
+/**
+ * Curated top-3 core holdings / underlying exposures for the Signal Cockpit.
+ */
+export const ETF_TOP_HOLDINGS: Readonly<Record<string, readonly string[]>> = {
+  SPY: ['AAPL', 'NVDA', 'MSFT'],
+  VOO: ['AAPL', 'NVDA', 'MSFT'],
+  VTI: ['AAPL', 'NVDA', 'MSFT'],
+  XLG: ['AAPL', 'NVDA', 'MSFT'],
+  QQQ: ['AAPL', 'NVDA', 'MSFT'],
+  QQQM: ['AAPL', 'NVDA', 'MSFT'],
+  DIA: ['GS', 'UNH', 'MSFT'],
+  IWM: ['FTAI', 'SFM', 'INSM'],
+  XLK: ['AAPL', 'NVDA', 'MSFT'],
+  XLF: ['BRK.B', 'JPM', 'V'],
+  XLV: ['LLY', 'UNH', 'JNJ'],
+  XLE: ['XOM', 'CVX', 'COP'],
+  XLY: ['AMZN', 'TSLA', 'HD'],
+  XLP: ['COST', 'PG', 'WMT'],
+  XLI: ['GE', 'CAT', 'RTX'],
+  XLB: ['LIN', 'SHW', 'FCX'],
+  XLU: ['NEE', 'SO', 'DUK'],
+  XLRE: ['PLD', 'AMT', 'EQIX'],
+  XLC: ['META', 'GOOGL', 'NFLX'],
+  VUG: ['AAPL', 'NVDA', 'MSFT'],
+  VTV: ['BRK.B', 'JPM', 'XOM'],
+  SCHD: ['CSCO', 'VZ', 'KO'],
+  VIG: ['AAPL', 'MSFT', 'JPM'],
+  MTUM: ['NVDA', 'META', 'AVGO'],
+  QUAL: ['MSFT', 'AAPL', 'NVDA'],
+  USMV: ['BRK.B', 'WMT', 'RSG'],
+  COWZ: ['QUALCOMM', 'VLO', 'COP'],
+  MOAT: ['GOOGL', 'DIS', 'GILD'],
+  JEPI: ['MSFT', 'AMZN', 'V'],
+  JEPQ: ['NVDA', 'AAPL', 'MSFT'],
+  SMH: ['NVDA', 'TSM', 'AVGO'],
+  SOXX: ['NVDA', 'AVGO', 'AMD'],
+  IGV: ['MSFT', 'ORCL', 'CRM'],
+  FDN: ['AMZN', 'META', 'NFLX'],
+  KRE: ['MTB', 'CFG', 'HBAN'],
+  IAI: ['GS', 'MS', 'SCHW'],
+  KIE: ['PGR', 'CB', 'TRV'],
+  XBI: ['ALNY', 'BMRN', 'MRNA'],
+  IHI: ['ABT', 'ISRG', 'BSX'],
+  PPH: ['LLY', 'NVO', 'JNJ'],
+  ITA: ['GE', 'RTX', 'LMT'],
+  IYT: ['UNP', 'UBER', 'UPS'],
+  PAVE: ['ETN', 'TT', 'PWR'],
+  XHB: ['DHI', 'LEN', 'PHM'],
+  XRT: ['CVNA', 'WMT', 'TGT'],
+  JETS: ['DAL', 'UAL', 'LUV'],
+  XOP: ['EOG', 'FANG', 'DVN'],
+  OIH: ['SLB', 'BKR', 'HAL'],
+  XME: ['AA', 'HL', 'MP'],
+  MOO: ['DE', 'ZTS', 'CTVA'],
+  AMLP: ['MPLX', 'WES', 'EPD'],
+  AIQ: ['NVDA', 'AVGO', 'PLTR'],
+  BOTZ: ['NVDA', 'ISRG', 'ABB'],
+  SKYY: ['AMZN', 'MSFT', 'GOOGL'],
+  CIBR: ['CRWD', 'PANW', 'FTNT'],
+  QTUM: ['IONQ', 'NVDA', 'GOOGL'],
+  DTCR: ['EQIX', 'DLR', 'AMT'],
+  GRID: ['ABB', 'ETN', 'SCHNEIDER'],
+  TAN: ['FSLR', 'ENPH', 'NXT'],
+  ICLN: ['FSLR', 'IBDRY', 'VWS'],
+  LIT: ['ALB', 'CATL', 'TSLA'],
+  DRIV: ['TSLA', 'NVDA', 'TOYOTA'],
+  ARKF: ['SHOP', 'COIN', 'SQ'],
+  ARKK: ['TSLA', 'COIN', 'ROKU'],
+  ARKX: ['KTOS', 'RKLB', 'TRMB'],
+  BLOK: ['COIN', 'MSTR', 'MARA'],
+  GDX: ['NEM', 'AEM', 'GOLD'],
+  SIL: ['WPM', 'PAAS', 'AG'],
+  COPX: ['FCX', 'TECK', 'BHP'],
+  URA: ['CCJ', 'KAP', 'NXE'],
+  KWEB: ['BABA', 'TCEHY', 'PDD'],
+  FXI: ['BABA', 'TCEHY', 'MEITUAN'],
+  EWT: ['TSM', 'HON HAI', 'MEDIATEK'],
+  EWY: ['SAMSUNG', 'SK HYNIX', 'KB'],
+  EWJ: ['TOYOTA', 'MUFG', 'SONY'],
+  INDA: ['HDFC', 'RELIANCE', 'ICICI'],
+  VGK: ['ASML', 'NVO', 'SAP'],
+};
+
+export function getEtfTopHoldings(ticker: string): readonly string[] {
+  return ETF_TOP_HOLDINGS[ticker.trim().toUpperCase()] ?? [];
+}

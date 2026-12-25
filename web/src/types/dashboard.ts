@@ -82,7 +82,48 @@ export type NewsProvider = 'finnhub' | 'yahoo_news' | 'cnbc_rss' | 'google_news_
 export type AiBulletTag = 'regime' | 'sector' | 'theme' | 'macro' | 'anomaly' | 'risk';
 
 export type ReturnHorizon = '1d' | '5d' | '1m' | '3m' | 'ytd' | '1y';
-export type DashboardTab = 'overview' | 'macro' | 'rotation' | 'valuation';
+export type DashboardTab = 'terminal' | 'heatmap' | 'valuation' | 'macro';
+export type LegacyDashboardTab = DashboardTab | 'overview' | 'rotation' | 'holdings';
+
+export interface OhlcvBar {
+  time: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export type RawTickerPoint =
+  | [string, number]
+  | [string, number, number, number, number, number]
+  | [string, number, number, number, number, number | null];
+
+export interface TickerHistoryPayload {
+  ticker: string;
+  as_of: string;
+  granularity: string;
+  points: RawTickerPoint[];
+}
+
+export type ChartTimeframe = '1M' | '3M' | '6M' | 'YTD' | '1Y' | '2Y' | '5Y' | '10Y';
+export type ChartStyleMode = 'candles' | 'weekly' | 'area';
+export type ChartEngineMode = 'offline' | 'tv_live';
+export type CompareSymbol = 'NONE' | 'SPY' | 'QQQ';
+export type CompareBenchmark = CompareSymbol;
+
+export interface ChartPrefs {
+  timeframe: ChartTimeframe;
+  styleMode: ChartStyleMode;
+  engineMode: ChartEngineMode;
+  showMa20: boolean;
+  showMa50: boolean;
+  showMa200: boolean;
+  show52wLines: boolean;
+  showRsi: boolean;
+  showVolume: boolean;
+  compareSymbol: CompareSymbol;
+}
 
 export interface Manifest {
   schema_version: string;

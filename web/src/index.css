@@ -1,132 +1,164 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   MGETF Financial Terminal Design Tokens
+   MGETF — TradingView Pro Industrial Design System Tokens
    Dual-orthogonal semantic tokens:
      data-theme="dark|light"  x  data-color-convention="us|cn"
+   Strictly zero purple/violet hues across all surfaces and chart series.
    ========================================================================== */
 
 :root,
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg-canvas: #0B0F17;
-  --bg-surface: #111827;
-  --bg-elevated: #161E2E;
-  --bg-subtle: #0E1420;
-  --bg-hover: #1C2639;
-  --bg-active: #222F47;
-  --bg-topbar: rgba(11, 15, 23, 0.92);
-  --bg-overlay: rgba(2, 6, 15, 0.72);
 
-  --border-subtle: #1E293B;
-  --border-strong: #334155;
-  --border-hairline: rgba(148, 163, 184, 0.14);
+  /* Motion personality: Corporate / Snappy Financial Terminal */
+  --ease-tv-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-tv-in: cubic-bezier(0.3, 0, 1, 1);
+  --ease-tv-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --dur-micro: 120ms;
+  --dur-std: 200ms;
+  --dur-modal: 280ms;
 
-  --text-primary: #F1F5F9;
-  --text-secondary: #94A3B8;
-  --text-muted: #64748B;
-  --text-inverse: #0B0F17;
+  /* Authentic TradingView Pro Dark Surfaces */
+  --bg-canvas: #131722;
+  --bg-surface: #1E222D;
+  --bg-elevated: #2A2E39;
+  --bg-subtle: #171B26;
+  --bg-hover: #2A2E39;
+  --bg-active: #363A45;
+  --bg-topbar: #1E222D;
+  --bg-overlay: rgba(9, 12, 18, 0.76);
 
-  --accent: #38BDF8;
-  --accent-hover: #7DD3FC;
-  --accent-soft: rgba(56, 189, 248, 0.12);
-  --accent-border: rgba(56, 189, 248, 0.30);
+  /* Crisp 1px Industrial Grid Borders */
+  --border-subtle: #2A2E39;
+  --border-strong: #363A45;
+  --border-hairline: rgba(209, 212, 220, 0.08);
 
+  /* TradingView Typography Hierarchy */
+  --text-primary: #D1D4DC;
+  --text-secondary: #9598A1;
+  --text-muted: #787B86;
+  --text-inverse: #FFFFFF;
+
+  /* Signature TradingView Electric Blue */
+  --accent: #2962FF;
+  --accent-hover: #1E53E5;
+  --accent-soft: rgba(41, 98, 255, 0.15);
+  --accent-border: rgba(41, 98, 255, 0.38);
+
+  /* Semantic Status & Multi-Asset Palette (Strictly No Purple) */
   --amber: #F59E0B;
-  --amber-soft: rgba(245, 158, 11, 0.12);
-  --amber-border: rgba(245, 158, 11, 0.30);
+  --amber-soft: rgba(245, 158, 11, 0.14);
+  --amber-border: rgba(245, 158, 11, 0.34);
   --amber-text: #FBBF24;
 
-  --danger: #F43F5E;
-  --danger-soft: rgba(244, 63, 94, 0.14);
-  --danger-border: rgba(244, 63, 94, 0.32);
+  --cyan: #00BCD4;
+  --cyan-soft: rgba(0, 188, 212, 0.14);
+  --cyan-border: rgba(0, 188, 212, 0.34);
 
-  --ok: #22C55E;
-  --ok-soft: rgba(34, 197, 94, 0.14);
-  --ok-border: rgba(34, 197, 94, 0.30);
+  --danger: #F23645;
+  --danger-soft: rgba(242, 54, 69, 0.14);
+  --danger-border: rgba(242, 54, 69, 0.34);
 
-  /* RRG Canonical Quadrants (dark calibrated) */
-  --q-leading: #22C55E;
-  --q-leading-bg: rgba(34, 197, 94, 0.11);
+  --ok: #089981;
+  --ok-soft: rgba(8, 153, 129, 0.14);
+  --ok-border: rgba(8, 153, 129, 0.34);
+
+  /* RRG Canonical Quadrants (TV Calibrated) */
+  --q-leading: #089981;
+  --q-leading-bg: rgba(8, 153, 129, 0.12);
   --q-weakening: #F59E0B;
-  --q-weakening-bg: rgba(245, 158, 11, 0.11);
-  --q-lagging: #F43F5E;
-  --q-lagging-bg: rgba(244, 63, 94, 0.11);
-  --q-improving: #38BDF8;
-  --q-improving-bg: rgba(56, 189, 248, 0.11);
+  --q-weakening-bg: rgba(245, 158, 11, 0.12);
+  --q-lagging: #F23645;
+  --q-lagging-bg: rgba(242, 54, 69, 0.12);
+  --q-improving: #2962FF;
+  --q-improving-bg: rgba(41, 98, 255, 0.12);
 
-  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.50);
-  --shadow-drawer: -12px 0 36px rgba(0, 0, 0, 0.55);
+  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --shadow-drawer: -12px 0 36px rgba(0, 0, 0, 0.60);
 
-  --skeleton-from: #151E2E;
-  --skeleton-mid: #1E2B42;
+  --skeleton-from: #1E222D;
+  --skeleton-mid: #2A2E39;
 
-  /* Raw directional channels (dark) */
-  --dir-green: #22C55E;
-  --dir-green-rgb: 34, 197, 94;
-  --dir-red: #F43F5E;
-  --dir-red-rgb: 244, 63, 94;
+  /* Raw TradingView Directional Channels */
+  --dir-green: #089981;
+  --dir-green-rgb: 8, 153, 129;
+  --dir-red: #F23645;
+  --dir-red-rgb: 242, 54, 69;
 }
 
 html[data-theme="light"] {
   color-scheme: light;
-  --bg-canvas: #F8FAFC;
+
+  --ease-tv-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-tv-in: cubic-bezier(0.3, 0, 1, 1);
+  --ease-tv-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --dur-micro: 120ms;
+  --dur-std: 200ms;
+  --dur-modal: 280ms;
+
+  /* Authentic TradingView Pro Light Surfaces */
+  --bg-canvas: #E0E3EB;
   --bg-surface: #FFFFFF;
-  --bg-elevated: #F1F5F9;
-  --bg-subtle: #F4F7FB;
-  --bg-hover: #EDF2F8;
-  --bg-active: #E2E8F0;
-  --bg-topbar: rgba(248, 250, 252, 0.94);
-  --bg-overlay: rgba(15, 23, 42, 0.45);
+  --bg-elevated: #F0F3FA;
+  --bg-subtle: #F8F9FD;
+  --bg-hover: #F0F3FA;
+  --bg-active: #E0E3EB;
+  --bg-topbar: #FFFFFF;
+  --bg-overlay: rgba(19, 23, 34, 0.45);
 
-  --border-subtle: #E2E8F0;
-  --border-strong: #CBD5E1;
-  --border-hairline: rgba(15, 23, 42, 0.08);
+  --border-subtle: #E0E3EB;
+  --border-strong: #CBD0DC;
+  --border-hairline: rgba(19, 23, 34, 0.08);
 
-  --text-primary: #0F172A;
-  --text-secondary: #475569;
-  --text-muted: #64748B;
+  --text-primary: #131722;
+  --text-secondary: #434651;
+  --text-muted: #787B86;
   --text-inverse: #FFFFFF;
 
-  --accent: #0284C7;
-  --accent-hover: #0369A1;
-  --accent-soft: rgba(2, 132, 199, 0.10);
-  --accent-border: rgba(2, 132, 199, 0.28);
+  --accent: #2962FF;
+  --accent-hover: #1E53E5;
+  --accent-soft: rgba(41, 98, 255, 0.10);
+  --accent-border: rgba(41, 98, 255, 0.28);
 
   --amber: #D97706;
   --amber-soft: rgba(217, 119, 6, 0.10);
   --amber-border: rgba(217, 119, 6, 0.30);
   --amber-text: #B45309;
 
-  --danger: #DC2626;
-  --danger-soft: rgba(220, 38, 38, 0.10);
-  --danger-border: rgba(220, 38, 38, 0.28);
+  --cyan: #0097A7;
+  --cyan-soft: rgba(0, 151, 167, 0.10);
+  --cyan-border: rgba(0, 151, 167, 0.28);
 
-  --ok: #15803D;
-  --ok-soft: rgba(21, 128, 61, 0.10);
-  --ok-border: rgba(21, 128, 61, 0.26);
+  --danger: #F23645;
+  --danger-soft: rgba(242, 54, 69, 0.10);
+  --danger-border: rgba(242, 54, 69, 0.28);
 
-  /* RRG Canonical Quadrants (light 4.5:1+ calibrated) */
-  --q-leading: #15803D;
-  --q-leading-bg: rgba(21, 128, 61, 0.09);
-  --q-weakening: #B45309;
-  --q-weakening-bg: rgba(180, 83, 9, 0.10);
-  --q-lagging: #DC2626;
-  --q-lagging-bg: rgba(220, 38, 38, 0.09);
-  --q-improving: #0369A1;
-  --q-improving-bg: rgba(3, 105, 161, 0.09);
+  --ok: #089981;
+  --ok-soft: rgba(8, 153, 129, 0.10);
+  --ok-border: rgba(8, 153, 129, 0.28);
 
-  --shadow-popover: 0 10px 28px rgba(15, 23, 42, 0.12);
-  --shadow-drawer: -12px 0 32px rgba(15, 23, 42, 0.14);
+  /* RRG Canonical Quadrants (TV Light) */
+  --q-leading: #089981;
+  --q-leading-bg: rgba(8, 153, 129, 0.09);
+  --q-weakening: #D97706;
+  --q-weakening-bg: rgba(217, 119, 6, 0.10);
+  --q-lagging: #F23645;
+  --q-lagging-bg: rgba(242, 54, 69, 0.09);
+  --q-improving: #2962FF;
+  --q-improving-bg: rgba(41, 98, 255, 0.09);
 
-  --skeleton-from: #E9EFF6;
-  --skeleton-mid: #F4F7FB;
+  --shadow-popover: 0 10px 28px rgba(19, 23, 34, 0.14);
+  --shadow-drawer: -12px 0 32px rgba(19, 23, 34, 0.16);
 
-  /* Raw directional channels (light 4.5:1+ contrast on white) */
-  --dir-green: #15803D;
-  --dir-green-rgb: 21, 128, 61;
-  --dir-red: #DC2626;
-  --dir-red-rgb: 220, 38, 38;
+  --skeleton-from: #E8ECF4;
+  --skeleton-mid: #F3F5FA;
+
+  /* Raw TradingView Directional Channels */
+  --dir-green: #089981;
+  --dir-green-rgb: 8, 153, 129;
+  --dir-red: #F23645;
+  --dir-red-rgb: 242, 54, 69;
 }
 
 /* US Convention: Green Up / Red Down */
@@ -134,26 +166,26 @@ html[data-color-convention="us"],
 :root {
   --up: var(--dir-green);
   --up-rgb: var(--dir-green-rgb);
-  --up-soft: rgba(var(--dir-green-rgb), 0.13);
-  --up-border: rgba(var(--dir-green-rgb), 0.30);
+  --up-soft: rgba(var(--dir-green-rgb), 0.14);
+  --up-border: rgba(var(--dir-green-rgb), 0.32);
 
   --down: var(--dir-red);
   --down-rgb: var(--dir-red-rgb);
-  --down-soft: rgba(var(--dir-red-rgb), 0.13);
-  --down-border: rgba(var(--dir-red-rgb), 0.30);
+  --down-soft: rgba(var(--dir-red-rgb), 0.14);
+  --down-border: rgba(var(--dir-red-rgb), 0.32);
 }
 
 /* CN Convention: Red Up / Green Down */
 html[data-color-convention="cn"] {
   --up: var(--dir-red);
   --up-rgb: var(--dir-red-rgb);
-  --up-soft: rgba(var(--dir-red-rgb), 0.13);
-  --up-border: rgba(var(--dir-red-rgb), 0.30);
+  --up-soft: rgba(var(--dir-red-rgb), 0.14);
+  --up-border: rgba(var(--dir-red-rgb), 0.32);
 
   --down: var(--dir-green);
   --down-rgb: var(--dir-green-rgb);
-  --down-soft: rgba(var(--dir-green-rgb), 0.13);
-  --down-border: rgba(var(--dir-green-rgb), 0.30);
+  --down-soft: rgba(var(--dir-green-rgb), 0.14);
+  --down-border: rgba(var(--dir-green-rgb), 0.32);
 }
 
 /* ==========================================================================
@@ -169,6 +201,8 @@ html[data-color-convention="cn"] {
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     overflow-x: clip;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
   }
 
   body {
@@ -186,7 +220,7 @@ html[data-color-convention="cn"] {
 
   *:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
 
   button,
@@ -199,10 +233,14 @@ html[data-color-convention="cn"] {
   button:disabled,
   select:disabled {
     cursor: not-allowed;
+    opacity: 0.5;
   }
 }
 
-/* Tabular numerals across all financial readouts */
+/* ==========================================================================
+   Tabular Numerals (Zero Jitter Financial Readouts)
+   ========================================================================== */
+
 .num {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "lnum" 1;
@@ -214,23 +252,123 @@ html[data-color-convention="cn"] {
   font-feature-settings: "tnum" 1, "lnum" 1;
 }
 
-/* Subtle terminal surfaces (elevation declared once: crisp 1px border) */
+/* ==========================================================================
+   TradingView Pro Docking Panes & Interactive Primitives
+   ========================================================================== */
+
+.tv-pane {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+}
+
+.tv-pane-flush {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0;
+}
+
+/* Compatibility aliases for specialist views & shared primitives */
 .terminal-panel {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: 4px;
 }
 
 .terminal-panel-elevated {
   background-color: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
+  border-radius: 4px;
 }
 
-/* Crisp custom scrollbars themed to palette */
+.tv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  height: 28px;
+  padding: 0 0.5rem;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background-color var(--dur-micro) var(--ease-tv-out),
+    color var(--dur-micro) var(--ease-tv-out),
+    border-color var(--dur-micro) var(--ease-tv-out),
+    transform var(--dur-micro) var(--ease-tv-out);
+}
+
+.tv-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.tv-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.tv-btn[data-active="true"],
+.tv-btn.active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.tv-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  height: 24px;
+  padding: 0 0.5rem;
+  border-radius: 3px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background-color var(--dur-micro) var(--ease-tv-out),
+    color var(--dur-micro) var(--ease-tv-out),
+    border-color var(--dur-micro) var(--ease-tv-out),
+    transform var(--dur-micro) var(--ease-tv-out);
+}
+
+.tv-pill:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.tv-pill:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.tv-pill[data-active="true"],
+.tv-pill.active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   5px Ultra-Slim Custom Scrollbars & Mobile Safe Area Helpers
+   ========================================================================== */
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -254,16 +392,18 @@ html[data-color-convention="cn"] {
   display: none;
 }
 
-/* Safe area helper for mobile bottom nav */
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
 .pb-mobile-nav {
-  padding-bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
 }
 
-/* Zero-CLS shimmer skeleton */
+/* ==========================================================================
+   Zero-CLS Skeletons & Choreographed Transitions
+   ========================================================================== */
+
 @keyframes mgetf-shimmer {
   0% {
     background-position: 200% 0;
@@ -281,26 +421,40 @@ html[data-color-convention="cn"] {
     var(--skeleton-from) 75%
   );
   background-size: 200% 100%;
-  animation: mgetf-shimmer 1.6s ease-in-out infinite;
-  border-radius: 6px;
+  animation: mgetf-shimmer 1.5s ease-in-out infinite;
+  border-radius: 4px;
 }
 
-/* Drawer & sheet transitions */
 @keyframes drawer-in-right {
   from {
+    opacity: 0.6;
     transform: translateX(100%);
   }
   to {
+    opacity: 1;
     transform: translateX(0);
   }
 }
 
 @keyframes sheet-in-up {
   from {
+    opacity: 0.6;
     transform: translateY(100%);
   }
   to {
+    opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes modal-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -314,15 +468,19 @@ html[data-color-convention="cn"] {
 }
 
 .animate-drawer-right {
-  animation: drawer-in-right 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: drawer-in-right var(--dur-std) var(--ease-tv-out);
 }
 
 .animate-sheet-up {
-  animation: sheet-in-up 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: sheet-in-up 240ms var(--ease-tv-out);
+}
+
+.animate-modal-pop {
+  animation: modal-pop-in var(--dur-std) var(--ease-tv-out);
 }
 
 .animate-fade-in {
-  animation: fade-in 160ms ease-out;
+  animation: fade-in 140ms var(--ease-tv-out);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -330,10 +488,11 @@ html[data-color-convention="cn"] {
     scroll-behavior: auto;
   }
 
-  .skeleton-box,
-  .animate-drawer-right,
-  .animate-sheet-up,
-  .animate-fade-in {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

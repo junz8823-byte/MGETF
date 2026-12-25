@@ -1,21 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUp,
-  ChevronDown,
-  Compass,
-  LayoutGrid,
-  Sparkles,
-} from 'lucide-react';
+import { useEffect, useMemo, useState, type JSX } from 'react';
+import { Activity, Compass, Flame, Sparkles } from 'lucide-react';
 import type {
-  AnomalyLevel,
   CategoryId,
   DailySnapshot,
   EtfSnapshot,
   ReturnHorizon,
   RrgGroupId,
   RrgQuadrant,
+  VolumeAction,
 } from '../types/dashboard';
 import {
   ANOMALY_LEVEL_META,
@@ -24,38 +16,112 @@ import {
   RETURN_HORIZONS,
   RRG_GROUPS,
   RRG_QUADRANT_META,
+  TREND_STATE_META,
 } from '../lib/metadata';
 import {
+  formatDollarVol,
   formatPct,
   formatPrice,
   formatRvol,
-  getDirectionColorVar,
-  getHeatCellBg,
+  getTreemapCellColor,
   selectTopAnomalies,
 } from '../lib/format';
-import { useChartTheme } from '../hooks/useThemeTokens';
+import { useThemeTokens } from '../hooks/useThemeTokens';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { EChartBox, type EChartEventParams } from '../components/EChartBox';
-import {
-  PctText,
-  QuadrantBadge,
-  SectionHeader,
-  VolumeActionBadge,
-} from '../components/Primitives';
+import { PctText, VolumeActionBadge } from '../components/Primitives';
 import type { EChartsCoreOption } from '../lib/echarts';
 
-interface RotationViewProps {
+export interface RotationViewProps {
   snapshot: DailySnapshot;
   initialRrgGroup?: RrgGroupId;
-  onOpenDrawer: (ticker: string) => void;
+  activeTicker?: string;
+  onSelectTicker: (ticker: string, jumpToTerminal?: boolean) => void;
 }
 
-const QUADRANTS_ORDER: readonly RrgQuadrant[] = [
-  'leading',
-  'improving',
-  'weakening',
-  'lagging',
+type AnomalyActionFilter = 'all' | Extract<VolumeAction, 'breakout_buy' | 'dip_absorb' | 'heavy_sell'>;
+
+const QUADRANT_ACTION_CARDS: ReadonlyArray<{
+  id: RrgQuadrant;
+  title: string;
+  subtitle: string;
+  colorVar: string;
+  bgVar: string;
+}> = [
+  {
+    id: 'leading',
+    title: '领涨强势 · 顺势持有',
+    subtitle: '跑赢标普且动能向上',
+    colorVar: 'var(--q-leading)',
+    bgVar: 'var(--q-leading-bg)',
+  },
+  {
+    id: 'improving',
+    title: '底部回暖 · 左侧关注',
+    subtitle: '低位动能拐头回升',
+    colorVar: 'var(--q-improving)',
+    bgVar: 'var(--q-improving-bg)',
+  },
+  {
+    id: 'weakening',
+    title: '高位转弱 · 注意止盈',
+    subtitle: '仍强于大盘但冲力减速',
+    colorVar: 'var(--q-weakening)',
+    bgVar: 'var(--q-weakening-bg)',
+  },
+  {
+    id: 'lagging',
+    title: '弱势挨打 · 暂避锋芒',
+    subtitle: '跑输大盘且动能承压',
+    colorVar: 'var(--q-lagging)',
+    bgVar: 'var(--q-lagging-bg)',
+  },
 ];
+
+const LEGEND_MAX_BY_HORIZON: Record<ReturnHorizon, number> = {
+  '1d': 3,
+  '5d': 5,
+  '1m': 10,
+  '3m': 15,
+  ytd: 25,
+  '1y': 30,
+};
+
+function getReadableTextOnRgb(
+  rgbStr: string,
+  fallbackDark = true,
+): { primary: string; secondary: string; shadow: string } {
+  const match = /rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/.exec(rgbStr);
+  if (!match) {
+    return fallbackDark
+      ? { primary: '#FFFFFF', secondary: 'rgba(255, 255, 255, 0.84)', shadow: 'rgba(0, 0, 0, 0.45)' }
+      : { primary: '#131722', secondary: 'rgba(19, 23, 34, 0.76)', shadow: 'transparent' };
+  }
+  const r = Number(match[1]);
+  const g = Number(match[2]);
+  const b = Number(match[3]);
+  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+  if (luminance > 168) {
+    return {
+      primary: '#131722',
+      secondary: 'rgba(19, 23, 34, 0.78)',
+      shadow: 'rgba(255, 255, 255, 0.2)',
+    };
+  }
+  return {
+    primary: '#FFFFFF',
+    secondary: 'rgba(255, 255, 255, 0.86)',
+    shadow: 'rgba(0, 0, 0, 0.42)',
+  };
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 function distanceFromCenter(etf: EtfSnapshot): number {
   const tail = etf.rrg?.tail;
@@ -66,57 +132,353 @@ function distanceFromCenter(etf: EtfSnapshot): number {
   return dist + anomBoost;
 }
 
-export function RotationView({
-  snapshot,
-  initialRrgGroup = 'sectors',
-  onOpenDrawer,
-}: RotationViewProps) {
-  const chartTheme = useChartTheme();
+export function RotationView(props: RotationViewProps): JSX.Element {
+  const { snapshot, initialRrgGroup = 'sectors', activeTicker, onSelectTicker } = props;
+  const { chartTheme, colorConvention } = useThemeTokens();
   const isMobile = useMediaQuery('(max-width: 767px)');
 
-  // Section A: RRG State
+  // 1. Hero Left: 120-ETF Treemap Heatmap State
+  const [horizon, setHorizon] = useState<ReturnHorizon>('1d');
+  const [catScope, setCatScope] = useState<'all' | CategoryId>('all');
+
+  // 2. Hero Right: Volume Anomaly Radar Filter
+  const [anomFilter, setAnomFilter] = useState<AnomalyActionFilter>('all');
+
+  // 3. Bottom Section: 4-Quadrant Action Matrix & RRG Trail Chart
   const [rrgGroup, setRrgGroup] = useState<RrgGroupId>(initialRrgGroup);
   const [tailWeeks, setTailWeeks] = useState<4 | 8>(8);
-  const [rrgMode, setRrgMode] = useState<'chart' | 'board'>('chart');
-  const [hoveredTicker, setHoveredTicker] = useState<string | null>(null);
-  const [mobileQuadrantFilter, setMobileQuadrantFilter] = useState<'top4' | 'all' | RrgQuadrant>(
-    'top4',
-  );
-  const [mobileSelectedTicker, setMobileSelectedTicker] = useState<string | null>(null);
+  const [hoveredRrgTicker, setHoveredRrgTicker] = useState<string | null>(null);
+  const [mobileRrgScope, setMobileRrgScope] = useState<'all' | 'top6'>('all');
 
   useEffect(() => {
     setRrgGroup(initialRrgGroup);
   }, [initialRrgGroup]);
 
-  // Section B: 8-Category HTML/CSS Grid Heatmap State
-  const [heatmapCat, setHeatmapCat] = useState<CategoryId>('us_sectors');
-  const [heatSortHorizon, setHeatSortHorizon] = useState<ReturnHorizon>('1d');
-  const [heatSortDir, setHeatSortDir] = useState<'desc' | 'asc'>('desc');
-  const [mobileHeatHorizon, setMobileHeatHorizon] = useState<ReturnHorizon>('1m');
+  useEffect(() => {
+    setHoveredRrgTicker(null);
+  }, [rrgGroup]);
 
-  // Section C: Anomaly Radar Filters
-  const [anomCat, setAnomCat] = useState<'all' | CategoryId>('all');
-  const [anomLevel, setAnomLevel] = useState<'all' | Exclude<AnomalyLevel, 'none'>>('all');
-  const [anomDir, setAnomDir] = useState<'all' | 'bull' | 'bear'>('all');
+  const coreEtfs = useMemo(
+    () => snapshot.etfs.filter((e) => e.pool === 'core'),
+    [snapshot.etfs],
+  );
 
+  const scopedTreemapEtfs = useMemo(
+    () => (catScope === 'all' ? coreEtfs : coreEtfs.filter((e) => e.category === catScope)),
+    [coreEtfs, catScope],
+  );
+
+  const treemapBreadth = useMemo(() => {
+    let up = 0;
+    let down = 0;
+    let flat = 0;
+    for (const e of scopedTreemapEtfs) {
+      const v = e.ret[horizon];
+      if (v === null || v === undefined || Math.abs(v) < 0.04) flat += 1;
+      else if (v > 0) up += 1;
+      else down += 1;
+    }
+    return { up, down, flat };
+  }, [scopedTreemapEtfs, horizon]);
+
+  const legendScaleSteps = useMemo(() => {
+    const maxAbs = LEGEND_MAX_BY_HORIZON[horizon];
+    const half = Math.round((maxAbs / 2) * 10) / 10;
+    const raw = [-maxAbs, -half, 0, half, maxAbs];
+    return raw.map((val, idx) => {
+      const label =
+        idx === 0
+          ? `-${maxAbs}%+`
+          : idx === raw.length - 1
+            ? `+${maxAbs}%+`
+            : val === 0
+              ? '0%'
+              : `${val > 0 ? '+' : ''}${val}%`;
+      return {
+        val,
+        label,
+        bg: getTreemapCellColor(val, horizon, chartTheme.isDark, colorConvention),
+      };
+    });
+  }, [horizon, chartTheme.isDark, colorConvention]);
+
+  const treemapOption = useMemo<EChartsCoreOption>(() => {
+    const categoriesToRender =
+      catScope === 'all' ? CATEGORIES : CATEGORIES.filter((c) => c.id === catScope);
+    const frameBorder = chartTheme.isDark ? '#131722' : '#E0E3EB';
+
+    const treeData = categoriesToRender
+      .map((cat) => {
+        const groupEtfs = coreEtfs
+          .filter((e) => e.category === cat.id)
+          .sort((a, b) => (b.volume_flow.dollar_vol ?? 0) - (a.volume_flow.dollar_vol ?? 0));
+        if (groupEtfs.length === 0) return null;
+
+        const children = groupEtfs.map((etf) => {
+          const retVal = etf.ret[horizon];
+          const weight = Math.max(
+            20,
+            Math.min(240, Math.sqrt((etf.volume_flow.dollar_vol ?? 5e7) / 1e6)),
+          );
+          const fill = getTreemapCellColor(retVal, horizon, chartTheme.isDark, colorConvention);
+          const textColors = getReadableTextOnRgb(fill, chartTheme.isDark);
+          const isSelected = activeTicker === etf.ticker;
+          const showPct = catScope !== 'all' || weight >= 52;
+          const showZhName = catScope !== 'all' || weight >= 78;
+
+          return {
+            name: etf.ticker,
+            value: Math.round(weight * 100) / 100,
+            ticker: etf.ticker,
+            nameZh: etf.name_zh,
+            categoryId: cat.id,
+            categoryLabel: `${cat.layer} ${cat.short_zh}`,
+            price: etf.price,
+            retVal,
+            rvol: etf.volume_flow.rvol,
+            dollarVol: etf.volume_flow.dollar_vol,
+            ma200Dev: etf.valuation.ma200_dev,
+            trendLabel: TREND_STATE_META[etf.valuation.trend_state].label,
+            rsi14: etf.valuation.rsi_14,
+            itemStyle: {
+              color: fill,
+              borderColor: isSelected ? chartTheme.accent : frameBorder,
+              borderWidth: isSelected ? 2 : 0.75,
+            },
+            label: {
+              show: true,
+              position: 'inside',
+              align: 'center',
+              verticalAlign: 'middle',
+              overflow: 'truncate',
+              ellipsis: '',
+              formatter: () => {
+                if (!showPct) {
+                  return `{ticker|${etf.ticker}}`;
+                }
+                const pctStr = formatPct(retVal);
+                if (showZhName) {
+                  return `{ticker|${etf.ticker}}\n{zh|${etf.name_zh}}\n{pct|${pctStr}}`;
+                }
+                return `{ticker|${etf.ticker}}\n{pct|${pctStr}}`;
+              },
+              rich: {
+                ticker: {
+                  color: textColors.primary,
+                  fontSize: catScope !== 'all' ? 13 : weight >= 95 ? 13 : weight >= 52 ? 11 : 10,
+                  fontWeight: 700,
+                  fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+                  lineHeight: catScope !== 'all' ? 17 : weight >= 52 ? 15 : 13,
+                  textShadowColor: textColors.shadow,
+                  textShadowBlur: 2,
+                },
+                zh: {
+                  color: textColors.secondary,
+                  fontSize: catScope !== 'all' ? 11 : 10,
+                  fontWeight: 500,
+                  lineHeight: 14,
+                  textShadowColor: textColors.shadow,
+                  textShadowBlur: 2,
+                },
+                pct: {
+                  color: textColors.primary,
+                  fontSize: catScope !== 'all' ? 12 : weight >= 95 ? 11 : 10,
+                  fontWeight: 600,
+                  fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+                  lineHeight: 14,
+                  textShadowColor: textColors.shadow,
+                  textShadowBlur: 2,
+                },
+              },
+            },
+          };
+        });
+
+        return {
+          name: `${cat.layer} ${cat.short_zh}`,
+          categoryId: cat.id,
+          children,
+        };
+      })
+      .filter((node): node is NonNullable<typeof node> => Boolean(node));
+
+    return {
+      animationDurationUpdate: 200,
+      backgroundColor: 'transparent',
+      color: [chartTheme.accent, chartTheme.up, chartTheme.ma200, '#00BCD4', chartTheme.down],
+      tooltip: {
+        trigger: 'item',
+        confine: true,
+        backgroundColor: chartTheme.tooltipBg,
+        borderColor: chartTheme.tooltipBorder,
+        borderWidth: 1,
+        padding: [8, 10],
+        textStyle: { color: chartTheme.textPrimary, fontSize: 12 },
+        formatter: (params: unknown) => {
+          const p = params as {
+            data?: {
+              ticker?: string;
+              nameZh?: string;
+              categoryLabel?: string;
+              price?: number;
+              retVal?: number | null;
+              rvol?: number | null;
+              dollarVol?: number | null;
+              ma200Dev?: number | null;
+              trendLabel?: string;
+              rsi14?: number | null;
+              children?: unknown[];
+              name?: string;
+            };
+          };
+          const d = p.data;
+          if (!d) return '';
+          if (!d.ticker) {
+            const count = Array.isArray(d.children) ? d.children.length : 0;
+            return `<div style="font-weight:600;">${escapeHtml(d.name ?? '')} (${count} 只)</div>`;
+          }
+          const retColor =
+            d.retVal === null || d.retVal === undefined || d.retVal === 0
+              ? chartTheme.textSecondary
+              : d.retVal > 0
+                ? chartTheme.up
+                : chartTheme.down;
+          const horizonUpper = horizon.toUpperCase();
+          return [
+            `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">`,
+            `<span style="font-family:'JetBrains Mono',monospace;font-weight:700;font-size:13px;">${escapeHtml(d.ticker)} · ${escapeHtml(d.nameZh ?? '')}</span>`,
+            `<span style="font-size:10px;padding:1px 5px;border-radius:2px;background:${chartTheme.elevated};color:${chartTheme.textSecondary};">${escapeHtml(d.categoryLabel ?? '')}</span>`,
+            `</div>`,
+            `<div style="font-family:'JetBrains Mono',monospace;font-size:12px;margin-bottom:4px;">`,
+            `现价 <b>$${formatPrice(d.price)}</b> &nbsp; ${horizonUpper} <b style="color:${retColor};">${formatPct(d.retVal)}</b>`,
+            `</div>`,
+            `<div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:${chartTheme.textSecondary};">`,
+            `成交额 ${formatDollarVol(d.dollarVol)} · 量比 ${formatRvol(d.rvol)}`,
+            `</div>`,
+            `<div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:${chartTheme.textSecondary};margin-top:2px;">`,
+            `200MA ${formatPct(d.ma200Dev)} (${escapeHtml(d.trendLabel ?? '—')}) · RSI ${d.rsi14 !== null && d.rsi14 !== undefined ? d.rsi14.toFixed(1) : '—'}`,
+            `</div>`,
+            `<div style="font-size:10px;color:${chartTheme.accent};margin-top:5px;">点击打开 K 线主图 →</div>`,
+          ].join('');
+        },
+      },
+      series: [
+        {
+          name: 'MGETF-Treemap',
+          type: 'treemap',
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          width: '100%',
+          height: '100%',
+          roam: false,
+          nodeClick: false,
+          breadcrumb: { show: false },
+          squareRatio: 0.5 * (1 + Math.sqrt(5)),
+          visibleMin: 120,
+          childrenVisibleMin: 80,
+          upperLabel: {
+            show: false,
+          },
+          levels: [
+            {
+              upperLabel: { show: false },
+              itemStyle: {
+                borderColor: frameBorder,
+                borderWidth: 0,
+                gapWidth: 2,
+              },
+            },
+            {
+              upperLabel: {
+                show: true,
+                height: 20,
+                color: chartTheme.textSecondary,
+                backgroundColor: chartTheme.isDark ? '#171B26' : '#F0F3FA',
+                fontSize: 11,
+                fontWeight: 600,
+                padding: [0, 6],
+              },
+              itemStyle: {
+                borderColor: frameBorder,
+                borderWidth: catScope === 'all' ? 2 : 1,
+                gapWidth: 1,
+              },
+            },
+            {
+              upperLabel: { show: false },
+              itemStyle: {
+                gapWidth: 1,
+              },
+            },
+          ],
+          data: treeData,
+        },
+      ],
+    };
+  }, [coreEtfs, catScope, horizon, chartTheme, colorConvention, activeTicker]);
+
+  const handleTreemapClick = (params: EChartEventParams) => {
+    if (!params.data || typeof params.data !== 'object') return;
+    const d = params.data as { ticker?: string; categoryId?: CategoryId };
+    if (d.ticker) {
+      onSelectTicker(d.ticker, true);
+      return;
+    }
+    if (d.categoryId) {
+      setCatScope((prev) => (prev === d.categoryId ? 'all' : d.categoryId!));
+    }
+  };
+
+  // Top 20 Volume Anomalies Radar
+  const topAnomaliesBase = useMemo(
+    () => selectTopAnomalies(snapshot.etfs, 20),
+    [snapshot.etfs],
+  );
+
+  const fallbackActiveWatch = useMemo(() => {
+    if (topAnomaliesBase.length > 0) return [];
+    return coreEtfs
+      .filter(
+        (e) =>
+          !e.flags.includes('ultra_low_vol_cash') &&
+          !e.flags.includes('delisted_or_suspended') &&
+          e.volume_flow.rvol !== null,
+      )
+      .sort((a, b) => (b.volume_flow.rvol ?? 0) - (a.volume_flow.rvol ?? 0))
+      .slice(0, 12);
+  }, [topAnomaliesBase.length, coreEtfs]);
+
+  const anomalySourceRows = topAnomaliesBase.length > 0 ? topAnomaliesBase : fallbackActiveWatch;
+
+  const filteredAnomalyRows = useMemo(() => {
+    if (anomFilter === 'all') return anomalySourceRows;
+    return anomalySourceRows.filter((e) => e.volume_flow.volume_action === anomFilter);
+  }, [anomalySourceRows, anomFilter]);
+
+  const anomActionCounts = useMemo(() => {
+    const counts: Record<AnomalyActionFilter, number> = {
+      all: anomalySourceRows.length,
+      breakout_buy: 0,
+      dip_absorb: 0,
+      heavy_sell: 0,
+    };
+    for (const e of anomalySourceRows) {
+      const act = e.volume_flow.volume_action;
+      if (act === 'breakout_buy' || act === 'dip_absorb' || act === 'heavy_sell') {
+        counts[act] += 1;
+      }
+    }
+    return counts;
+  }, [anomalySourceRows]);
+
+  // Bottom Section: RRG Group Items & 4-Quadrant Action Matrix
   const rrgGroupItems = useMemo(() => {
     return snapshot.etfs.filter(
       (e) => e.rrg_group === rrgGroup && e.rrg?.rrg_eligible && e.rrg.tail.length >= 2,
     );
   }, [snapshot.etfs, rrgGroup]);
-
-  // Reset mobile selection when group changes
-  useEffect(() => {
-    setHoveredTicker(null);
-    if (rrgGroupItems.length > 0) {
-      const sorted = [...rrgGroupItems].sort(
-        (a, b) => distanceFromCenter(b) - distanceFromCenter(a),
-      );
-      setMobileSelectedTicker(sorted[0].ticker);
-    } else {
-      setMobileSelectedTicker(null);
-    }
-  }, [rrgGroup, rrgGroupItems]);
 
   const partialWeekDate = useMemo(() => {
     for (const item of rrgGroupItems) {
@@ -127,25 +489,39 @@ export function RotationView({
     return null;
   }, [rrgGroupItems]);
 
-  const visibleRrgItems = useMemo(() => {
-    if (!isMobile) return rrgGroupItems;
-    if (mobileQuadrantFilter === 'all') return rrgGroupItems;
-    if (mobileQuadrantFilter === 'top4') {
-      return [...rrgGroupItems]
-        .sort((a, b) => distanceFromCenter(b) - distanceFromCenter(a))
-        .slice(0, 4);
+  const quadrantBuckets = useMemo(() => {
+    const buckets: Record<RrgQuadrant, EtfSnapshot[]> = {
+      leading: [],
+      improving: [],
+      weakening: [],
+      lagging: [],
+    };
+    for (const e of rrgGroupItems) {
+      const q = e.rrg?.quadrant;
+      if (q) buckets[q].push(e);
     }
-    return rrgGroupItems.filter((e) => e.rrg?.quadrant === mobileQuadrantFilter);
-  }, [isMobile, rrgGroupItems, mobileQuadrantFilter]);
+    for (const q of Object.keys(buckets) as RrgQuadrant[]) {
+      buckets[q].sort((a, b) => {
+        const transA = a.rrg?.prev_quadrant && a.rrg.prev_quadrant !== a.rrg.quadrant ? 1 : 0;
+        const transB = b.rrg?.prev_quadrant && b.rrg.prev_quadrant !== b.rrg.quadrant ? 1 : 0;
+        if (transB !== transA) return transB - transA;
+        const rsa = a.rrg?.tail[a.rrg.tail.length - 1]?.rs ?? 0;
+        const rsb = b.rrg?.tail[b.rrg.tail.length - 1]?.rs ?? 0;
+        return rsb - rsa;
+      });
+    }
+    return buckets;
+  }, [rrgGroupItems]);
 
-  const mobileSelectedEtf = useMemo(
-    () => rrgGroupItems.find((e) => e.ticker === mobileSelectedTicker) ?? visibleRrgItems[0] ?? null,
-    [rrgGroupItems, mobileSelectedTicker, visibleRrgItems],
-  );
+  const visibleRrgChartItems = useMemo(() => {
+    if (!isMobile || mobileRrgScope === 'all') return rrgGroupItems;
+    return [...rrgGroupItems]
+      .sort((a, b) => distanceFromCenter(b) - distanceFromCenter(a))
+      .slice(0, 6);
+  }, [isMobile, mobileRrgScope, rrgGroupItems]);
 
-  // Build ECharts RRG option (dataZoom strictly omitted to prevent scroll hijacking)
   const rrgOption = useMemo<EChartsCoreOption>(() => {
-    const items = visibleRrgItems;
+    const items = visibleRrgChartItems;
     let maxDx = 2.2;
     let maxDy = 2.2;
 
@@ -164,7 +540,7 @@ export function RotationView({
     const minY = 100 - spanY;
     const maxY = 100 + spanY;
 
-    const activeFocus = isMobile ? mobileSelectedTicker : hoveredTicker;
+    const focusTicker = hoveredRrgTicker ?? null;
 
     const getQuadColor = (q: RrgQuadrant | null) => {
       switch (q) {
@@ -182,7 +558,6 @@ export function RotationView({
     };
 
     const series: Record<string, unknown>[] = [
-      // Invisible base series solely carrying 4 quadrant background areas & (100,100) crosshair
       {
         name: '__quadrants__',
         type: 'scatter',
@@ -193,8 +568,8 @@ export function RotationView({
           symbol: 'none',
           animation: false,
           lineStyle: {
-            color: chartTheme.axisLine,
-            width: 1.2,
+            color: chartTheme.borderStrong,
+            width: 1,
             type: 'dashed',
           },
           label: { show: false },
@@ -227,33 +602,30 @@ export function RotationView({
 
     const headPoints: Record<string, unknown>[] = [];
     const labelBg = chartTheme.isDark
-      ? 'rgba(11, 15, 23, 0.80)'
-      : 'rgba(255, 255, 255, 0.88)';
-    const labelBorder = chartTheme.isDark
-      ? 'rgba(148, 163, 184, 0.22)'
-      : 'rgba(15, 23, 42, 0.14)';
+      ? 'rgba(19, 23, 34, 0.86)'
+      : 'rgba(255, 255, 255, 0.92)';
+    const labelBorder = chartTheme.isDark ? '#363A45' : '#CBD0DC';
 
     for (const item of items) {
       const pts = item.rrg!.tail.slice(-tailWeeks);
       const qColor = getQuadColor(item.rrg!.quadrant);
-      const isFocused = !activeFocus || activeFocus === item.ticker;
-      const isStrongFocus = activeFocus === item.ticker;
-      const opacity = isFocused ? 1 : isMobile ? 0.32 : 0.16;
+      const isFocused = !focusTicker || focusTicker === item.ticker;
+      const isStrongFocus = focusTicker === item.ticker || activeTicker === item.ticker;
+      const opacity = isFocused ? 1 : 0.16;
       const lastPt = pts[pts.length - 1];
 
-      // 1) Trajectory line (head dot & label rendered by merged scatter series below)
       series.push({
         name: item.ticker,
         type: 'line',
-        smooth: 0.25,
+        smooth: 0.22,
         showSymbol: true,
         symbol: 'circle',
         symbolSize: (_val: unknown, params: { dataIndex: number }) =>
           params.dataIndex === pts.length - 1 ? 0 : 3.5,
-        z: isStrongFocus ? 20 : 5,
+        z: isStrongFocus ? 22 : 5,
         lineStyle: {
           color: qColor,
-          width: isStrongFocus ? 2.8 : 1.75,
+          width: isStrongFocus ? 2.6 : 1.65,
           opacity,
         },
         itemStyle: {
@@ -269,11 +641,11 @@ export function RotationView({
           ticker: item.ticker,
           nameZh: item.name_zh,
           quadrant: item.rrg!.quadrant,
+          prevQuadrant: item.rrg!.prev_quadrant,
           ret1d: item.ret['1d'],
         })),
       });
 
-      // 2) Head point aggregated into unified scatter series for cross-ticker collision avoidance
       headPoints.push({
         name: item.ticker,
         value: [lastPt.rs, lastPt.mom],
@@ -281,28 +653,29 @@ export function RotationView({
         ticker: item.ticker,
         nameZh: item.name_zh,
         quadrant: item.rrg!.quadrant,
+        prevQuadrant: item.rrg!.prev_quadrant,
         ret1d: item.ret['1d'],
-        symbolSize: isStrongFocus ? 11.5 : 9,
+        symbolSize: isStrongFocus ? 11 : 8.5,
         itemStyle: {
           color: qColor,
-          opacity: isFocused ? 1 : isMobile ? 0.55 : 0.28,
+          opacity: isFocused ? 1 : 0.25,
           borderColor: chartTheme.surface,
           borderWidth: 1.5,
         },
         label: {
           show: true,
           position: 'top',
-          distance: 6,
+          distance: 5,
           formatter: item.ticker,
           color: isStrongFocus ? chartTheme.textPrimary : qColor,
-          fontSize: isStrongFocus ? 12 : 11,
+          fontSize: isStrongFocus ? 11.5 : 10.5,
           fontWeight: isStrongFocus ? 700 : 600,
-          fontFamily: "'JetBrains Mono', monospace",
-          opacity: isFocused ? 1 : isMobile ? 0.5 : 0.28,
+          fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+          opacity: isFocused ? 1 : 0.25,
           backgroundColor: labelBg,
           borderColor: isStrongFocus ? qColor : labelBorder,
           borderWidth: isStrongFocus ? 1 : 0.5,
-          borderRadius: 3,
+          borderRadius: 2,
           padding: [1, 4],
         },
       });
@@ -317,13 +690,15 @@ export function RotationView({
     });
 
     return {
-      animationDuration: 220,
+      animationDuration: 200,
       backgroundColor: 'transparent',
+      color: [chartTheme.accent, chartTheme.up, chartTheme.ma200, '#00BCD4', chartTheme.down],
       tooltip: {
         trigger: 'item',
         confine: true,
         backgroundColor: chartTheme.tooltipBg,
         borderColor: chartTheme.tooltipBorder,
+        borderWidth: 1,
         textStyle: { color: chartTheme.textPrimary, fontSize: 12 },
         formatter: (params: unknown) => {
           const p = params as {
@@ -333,905 +708,560 @@ export function RotationView({
               date?: string;
               value?: [number, number];
               quadrant?: RrgQuadrant;
+              prevQuadrant?: RrgQuadrant | null;
               ret1d?: number | null;
             };
           };
           const d = p.data;
           if (!d?.ticker || !d.value) return '';
-          const qLabel = d.quadrant ? RRG_QUADRANT_META[d.quadrant].label : '—';
+          const qMeta = d.quadrant ? RRG_QUADRANT_META[d.quadrant] : null;
+          const jumped = Boolean(d.prevQuadrant && d.quadrant && d.prevQuadrant !== d.quadrant);
           return [
-            `<div style="font-weight:600;margin-bottom:4px;">${d.ticker} · ${d.nameZh ?? ''}</div>`,
-            `<div style="font-size:11px;opacity:0.85;">周节点：${d.date ?? ''} (${qLabel})</div>`,
-            `<div style="font-family:monospace;font-size:11px;margin-top:3px;">RS-Ratio: <b>${d.value[0].toFixed(2)}</b> &nbsp; RS-Mom: <b>${d.value[1].toFixed(2)}</b></div>`,
-            `<div style="font-family:monospace;font-size:11px;">当日涨跌: ${formatPct(d.ret1d)}</div>`,
+            `<div style="font-family:'JetBrains Mono',monospace;font-weight:700;margin-bottom:3px;">${escapeHtml(d.ticker)} · ${escapeHtml(d.nameZh ?? '')}</div>`,
+            `<div style="font-size:11px;color:${chartTheme.textSecondary};">周节点 ${escapeHtml(d.date ?? '')} · ${qMeta ? escapeHtml(qMeta.plainLabel) : '—'}${jumped ? ' (本周新切入)' : ''}</div>`,
+            `<div style="font-family:'JetBrains Mono',monospace;font-size:11px;margin-top:3px;">RS-Ratio <b>${d.value[0].toFixed(2)}</b> · RS-Mom <b>${d.value[1].toFixed(2)}</b></div>`,
+            `<div style="font-family:'JetBrains Mono',monospace;font-size:11px;">1D 涨跌 <b>${formatPct(d.ret1d)}</b></div>`,
+            `<div style="font-size:10px;color:${chartTheme.accent};margin-top:4px;">点击直达 K 线主图 →</div>`,
           ].join('');
         },
       },
-      grid: { left: 48, right: 18, top: 26, bottom: 38 },
+      grid: { left: 44, right: 16, top: 24, bottom: 34 },
       xAxis: {
         type: 'value',
-        name: 'RS-Ratio',
+        name: 'RS-Ratio (相对强弱)',
         nameLocation: 'middle',
-        nameGap: 22,
-        nameTextStyle: { color: chartTheme.textMuted, fontSize: 11 },
+        nameGap: 20,
+        nameTextStyle: { color: chartTheme.textMuted, fontSize: 10.5 },
         min: minX,
         max: maxX,
         axisLine: { lineStyle: { color: chartTheme.axisLine } },
         splitLine: { lineStyle: { color: chartTheme.gridLine } },
-        axisLabel: { color: chartTheme.textMuted, fontSize: 10 },
+        axisLabel: {
+          color: chartTheme.textMuted,
+          fontSize: 10,
+          fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+        },
       },
       yAxis: {
         type: 'value',
-        name: 'RS-Mom',
+        name: 'RS-Momentum (相对动能)',
         nameLocation: 'middle',
-        nameGap: 34,
-        nameTextStyle: { color: chartTheme.textMuted, fontSize: 11 },
+        nameGap: 32,
+        nameTextStyle: { color: chartTheme.textMuted, fontSize: 10.5 },
         min: minY,
         max: maxY,
         axisLine: { lineStyle: { color: chartTheme.axisLine } },
         splitLine: { lineStyle: { color: chartTheme.gridLine } },
-        axisLabel: { color: chartTheme.textMuted, fontSize: 10 },
+        axisLabel: {
+          color: chartTheme.textMuted,
+          fontSize: 10,
+          fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+        },
       },
       series,
     };
-  }, [visibleRrgItems, tailWeeks, chartTheme, hoveredTicker, mobileSelectedTicker, isMobile]);
+  }, [visibleRrgChartItems, tailWeeks, chartTheme, hoveredRrgTicker, activeTicker]);
 
-  const extractTickerFromEvent = (params: EChartEventParams): string | null => {
+  const extractRrgTicker = (params: EChartEventParams): string | null => {
     const dataTicker =
       params.data && typeof params.data === 'object' && 'ticker' in params.data
         ? String((params.data as { ticker?: unknown }).ticker ?? '')
         : '';
     if (dataTicker) return dataTicker;
-    if (params.seriesName && params.seriesName !== '__quadrants__' && params.seriesName !== '__heads__') {
+    if (
+      params.seriesName &&
+      params.seriesName !== '__quadrants__' &&
+      params.seriesName !== '__heads__'
+    ) {
       return params.seriesName;
     }
     return null;
   };
 
   const handleRrgClick = (params: EChartEventParams) => {
-    const ticker = extractTickerFromEvent(params);
+    const ticker = extractRrgTicker(params);
     if (!ticker) return;
-    if (isMobile) {
-      setMobileSelectedTicker(ticker);
-    } else {
-      onOpenDrawer(ticker);
-    }
+    onSelectTicker(ticker, true);
   };
 
-  const handleRrgMouseOver = (params: EChartEventParams) => {
+  const handleRrgHover = (params: EChartEventParams) => {
     if (isMobile) return;
-    const ticker = extractTickerFromEvent(params);
-    if (ticker) {
-      setHoveredTicker(ticker);
-    }
+    const ticker = extractRrgTicker(params);
+    if (ticker) setHoveredRrgTicker(ticker);
   };
-
-  // Grouped by quadrant for Quadrant Board
-  const quadrantGroups = useMemo(() => {
-    const map: Record<RrgQuadrant, EtfSnapshot[]> = {
-      leading: [],
-      improving: [],
-      weakening: [],
-      lagging: [],
-    };
-    for (const item of rrgGroupItems) {
-      const q = item.rrg?.quadrant;
-      if (q) map[q].push(item);
-    }
-    for (const q of QUADRANTS_ORDER) {
-      map[q].sort((a, b) => {
-        const rsa = a.rrg?.tail[a.rrg.tail.length - 1]?.rs ?? 0;
-        const rsb = b.rrg?.tail[b.rrg.tail.length - 1]?.rs ?? 0;
-        return rsb - rsa;
-      });
-    }
-    return map;
-  }, [rrgGroupItems]);
-
-  // Section B: 8-Category HTML/CSS Heatmap Rows
-  const heatmapRows = useMemo(() => {
-    return snapshot.etfs
-      .filter((e) => e.pool === 'core' && e.category === heatmapCat)
-      .sort((a, b) => {
-        const va = a.ret[heatSortHorizon] ?? -9999;
-        const vb = b.ret[heatSortHorizon] ?? -9999;
-        return heatSortDir === 'desc' ? vb - va : va - vb;
-      });
-  }, [snapshot.etfs, heatmapCat, heatSortHorizon, heatSortDir]);
-
-  const toggleHeatSort = (h: ReturnHorizon) => {
-    if (heatSortHorizon === h) {
-      setHeatSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
-    } else {
-      setHeatSortHorizon(h);
-      setHeatSortDir('desc');
-    }
-  };
-
-  // Section C: Full-Pool Anomaly Radar Top 25
-  const anomalyRows = useMemo(() => {
-    const base = selectTopAnomalies(snapshot.etfs, 128);
-    return base
-      .filter((e) => {
-        if (anomCat !== 'all' && e.category !== anomCat) return false;
-        if (anomLevel !== 'all' && e.volume_flow.anomaly_level !== anomLevel) return false;
-        if (anomDir === 'bull' && (e.ret['1d'] ?? 0) < 0) return false;
-        if (anomDir === 'bear' && (e.ret['1d'] ?? 0) >= 0) return false;
-        return true;
-      })
-      .slice(0, 25);
-  }, [snapshot.etfs, anomCat, anomLevel, anomDir]);
 
   return (
-    <div className="space-y-5">
-      {/* Section A: Full 6-Group RRG */}
-      <section className="terminal-panel p-4" aria-label="6 组 RRG 相对轮动图">
-        <SectionHeader
-          title="RRG 相对轮动图（基准 SPY）"
-          subtitle="周线双平滑 RS-Ratio / RS-Momentum · 悬停高亮单轨"
-          right={
-            <div className="flex items-center gap-1.5">
-              {/* Tail Weeks Toggle */}
-              <div className="inline-flex rounded-lg border p-0.5 border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
-                {([4, 8] as const).map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    onClick={() => setTailWeeks(w)}
-                    className="rounded-md px-2 py-1 font-mono-num text-[11px] font-medium transition-colors"
-                    style={
-                      tailWeeks === w
-                        ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
-                        : { color: 'var(--text-muted)' }
-                    }
-                  >
-                    {w}周
-                  </button>
-                ))}
-              </div>
-
-              {/* Chart / Quadrant Board Toggle */}
-              <div className="inline-flex rounded-lg border p-0.5 border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
-                <button
-                  type="button"
-                  onClick={() => setRrgMode('chart')}
-                  aria-label="切换至 RRG 轨迹图"
-                  aria-pressed={rrgMode === 'chart'}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap"
-                  style={
-                    rrgMode === 'chart'
-                      ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
-                      : { color: 'var(--text-muted)' }
-                  }
-                >
-                  <Compass className="h-3.5 w-3.5 shrink-0" />
-                  <span className="sm:hidden">轨迹</span>
-                  <span className="hidden sm:inline">轨迹图</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRrgMode('board')}
-                  aria-label="切换至四象限卡片榜"
-                  aria-pressed={rrgMode === 'board'}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap"
-                  style={
-                    rrgMode === 'board'
-                      ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
-                      : { color: 'var(--text-muted)' }
-                  }
-                >
-                  <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
-                  <span>象限榜</span>
-                </button>
+    <div className="space-y-3 p-2.5 sm:p-3">
+      {/* HERO SECTION: 8-Col 120-ETF Treemap Heatmap + 4-Col Volume Anomaly Radar */}
+      <section
+        className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch"
+        aria-label="全市场面积热力图与放量异动雷达"
+      >
+        {/* Left 8 Cols: 120-ETF Market Treemap Heatmap */}
+        <div className="tv-pane lg:col-span-8 flex flex-col overflow-hidden">
+          {/* Docked TV Toolbar */}
+          <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Flame className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <h2 className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+                全市场 120-ETF 面积热力图
+              </h2>
+              <div className="hidden sm:inline-flex items-center gap-1.5 font-mono-num text-[11px]">
+                <span className="text-[var(--up)]">涨 {treemapBreadth.up}</span>
+                <span className="text-[var(--text-muted)]">/</span>
+                <span className="text-[var(--down)]">跌 {treemapBreadth.down}</span>
+                {treemapBreadth.flat > 0 && (
+                  <>
+                    <span className="text-[var(--text-muted)]">/</span>
+                    <span className="text-[var(--text-muted)]">平 {treemapBreadth.flat}</span>
+                  </>
+                )}
               </div>
             </div>
-          }
-        />
 
-        {/* 6 RRG Group Pills */}
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {RRG_GROUPS.map((g) => {
-              const active = rrgGroup === g.id;
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => setRrgGroup(g.id)}
-                  className="rounded-md border px-2.5 py-1 text-xs font-medium transition-colors"
-                  style={
-                    active
-                      ? {
-                          backgroundColor: 'var(--accent-soft)',
-                          borderColor: 'var(--accent-border)',
-                          color: 'var(--accent)',
-                        }
-                      : {
-                          backgroundColor: 'var(--bg-subtle)',
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-secondary)',
-                        }
-                  }
-                >
-                  {g.short_zh}
-                </button>
-              );
-            })}
-          </div>
-
-          {partialWeekDate && (
-            <span
-              className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px]"
-              style={{
-                backgroundColor: 'var(--amber-soft)',
-                color: 'var(--amber-text)',
-              }}
+            {/* Return Horizon Switcher: 1D | 5D | 1M | 3M | YTD | 1Y */}
+            <div
+              className="inline-flex items-center rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+              role="group"
+              aria-label="热力图收益周期"
             >
-              <Sparkles className="h-3 w-3" />
-              本周交易未满 · 末点截至 <span className="font-mono-num">{partialWeekDate}</span>
-            </span>
-          )}
-        </div>
-
-        {rrgMode === 'chart' ? (
-          <>
-            {/* Mobile Quadrant Filter Pills */}
-            {isMobile && (
-              <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
-                {(
-                  [
-                    { id: 'top4', label: '精选 Top 4' },
-                    { id: 'leading', label: '领涨' },
-                    { id: 'improving', label: '改善' },
-                    { id: 'weakening', label: '转弱' },
-                    { id: 'lagging', label: '落后' },
-                    { id: 'all', label: `全部 (${rrgGroupItems.length})` },
-                  ] as const
-                ).map((opt) => (
+              {RETURN_HORIZONS.map((h) => {
+                const active = horizon === h.id;
+                return (
                   <button
-                    key={opt.id}
+                    key={h.id}
                     type="button"
-                    onClick={() => setMobileQuadrantFilter(opt.id)}
-                    className="rounded-md border px-2 py-1 text-[11px] font-medium"
+                    onClick={() => setHorizon(h.id)}
+                    className="px-2 py-0.5 rounded-[2px] font-mono-num text-[11px] font-semibold transition-colors"
                     style={
-                      mobileQuadrantFilter === opt.id
+                      active
                         ? {
-                            backgroundColor: 'var(--bg-active)',
-                            borderColor: 'var(--border-strong)',
-                            color: 'var(--text-primary)',
+                            backgroundColor: 'var(--accent)',
+                            color: 'var(--text-inverse)',
                           }
                         : {
-                            backgroundColor: 'var(--bg-subtle)',
-                            borderColor: 'var(--border-subtle)',
                             color: 'var(--text-secondary)',
                           }
                     }
                   >
-                    {opt.label}
+                    {h.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Category Scope Zoom Pills: 全市场 120 只 | L1..L8 */}
+          <div className="px-3 py-1.5 border-b border-[var(--border-subtle)] flex items-center gap-1 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setCatScope('all')}
+              data-active={catScope === 'all'}
+              className="tv-pill shrink-0"
+            >
+              全市场 {coreEtfs.length} 只
+            </button>
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCatScope((prev) => (prev === cat.id ? 'all' : cat.id))}
+                data-active={catScope === cat.id}
+                className="tv-pill shrink-0"
+              >
+                <span className="font-mono-num opacity-75">{cat.layer}</span>
+                <span>{cat.short_zh}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* ECharts Treemap Canvas */}
+          <div className="relative flex-1 min-h-[340px] sm:min-h-[450px] lg:min-h-[480px] p-1 bg-[var(--bg-canvas)]">
+            <EChartBox
+              option={treemapOption}
+              className="h-[340px] sm:h-[450px] lg:h-[480px] w-full"
+              onClick={handleTreemapClick}
+            />
+          </div>
+
+          {/* Compact Color-Scale Legend Bar */}
+          <div className="px-3 py-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="text-[var(--text-muted)] truncate">
+              面积权重 = √成交额流动性 · 点击任意色块直达 K 线主图
+            </span>
+            <div className="flex items-center gap-1 shrink-0" aria-label="涨跌色阶图例">
+              {legendScaleSteps.map((step) => {
+                const txt = getReadableTextOnRgb(step.bg, chartTheme.isDark);
+                return (
+                  <span
+                    key={step.label}
+                    className="inline-flex items-center justify-center rounded-[2px] px-1.5 py-0.5 font-mono-num text-[10px] font-semibold leading-none"
+                    style={{
+                      backgroundColor: step.bg,
+                      color: txt.primary,
+                    }}
+                  >
+                    {step.label}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Right 4 Cols: 今日放量异动雷达榜 */}
+        <div className="tv-pane lg:col-span-4 flex flex-col overflow-hidden">
+          <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Activity className="h-3.5 w-3.5 shrink-0 text-[var(--amber)]" />
+              <h2 className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+                今日放量异动雷达榜
+              </h2>
+            </div>
+            <span className="font-mono-num text-[11px] text-[var(--text-muted)] shrink-0">
+              {topAnomaliesBase.length > 0 ? `Top ${filteredAnomalyRows.length}` : '活跃量能观察'}
+            </span>
+          </div>
+
+          {/* Action Filter Pills: 全部 / 放量强攻 / 探底承接 / 放量下杀 */}
+          <div className="px-2.5 py-1.5 border-b border-[var(--border-subtle)] flex items-center gap-1 overflow-x-auto no-scrollbar">
+            {(
+              [
+                { id: 'all', label: '全部' },
+                { id: 'breakout_buy', label: '放量强攻' },
+                { id: 'dip_absorb', label: '探底承接' },
+                { id: 'heavy_sell', label: '放量下杀' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setAnomFilter(tab.id)}
+                data-active={anomFilter === tab.id}
+                className="tv-pill shrink-0"
+              >
+                <span>{tab.label}</span>
+                <span className="font-mono-num opacity-75">{anomActionCounts[tab.id]}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Column Header */}
+          <div className="px-2.5 py-1 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] grid grid-cols-[minmax(0,1fr)_auto_44px_56px] items-center gap-1.5 text-[10px] text-[var(--text-muted)]">
+            <span className="whitespace-nowrap">代码 / 名称</span>
+            <span className="text-right whitespace-nowrap">异动信号</span>
+            <span className="text-right font-mono-num whitespace-nowrap">量比</span>
+            <span className="text-right font-mono-num whitespace-nowrap">1D%</span>
+          </div>
+
+          {/* Dense Scrollable Rows */}
+          <div className="flex-1 max-h-[380px] lg:max-h-[476px] overflow-y-auto divide-y divide-[var(--border-hairline)]">
+            {filteredAnomalyRows.length === 0 ? (
+              <div className="py-12 px-4 text-center text-xs text-[var(--text-muted)]">
+                当前信号分类下暂无异动标的，可切换至「全部」查看。
+              </div>
+            ) : (
+              filteredAnomalyRows.map((etf) => {
+                const isSelected = activeTicker === etf.ticker;
+                const anomMeta = ANOMALY_LEVEL_META[etf.volume_flow.anomaly_level];
+                return (
+                  <button
+                    key={etf.ticker}
+                    type="button"
+                    onClick={() => onSelectTicker(etf.ticker, true)}
+                    className="w-full px-2.5 py-2 grid grid-cols-[minmax(0,1fr)_auto_44px_56px] items-center gap-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                    style={
+                      isSelected
+                        ? {
+                            backgroundColor: 'var(--accent-soft)',
+                            boxShadow: 'inset 2px 0 0 var(--accent)',
+                          }
+                        : undefined
+                    }
+                  >
+                    <div className="min-w-0 overflow-hidden">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-mono-num text-xs font-bold text-[var(--text-primary)] shrink-0 whitespace-nowrap">
+                          {etf.ticker}
+                        </span>
+                        <span className="text-xs text-[var(--text-secondary)] truncate">
+                          {etf.name_zh}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 truncate whitespace-nowrap text-[10px] text-[var(--text-muted)]">
+                        <span className="whitespace-nowrap">{CATEGORY_MAP[etf.category].short_zh}</span>
+                        <span className="mx-1">·</span>
+                        <span className="font-mono-num whitespace-nowrap">
+                          {formatDollarVol(etf.volume_flow.dollar_vol)}
+                        </span>
+                        {etf.volume_flow.anomaly_level !== 'none' && (
+                          <span className="ml-1 text-[var(--amber-text)] whitespace-nowrap">
+                            · {anomMeta.label}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="justify-self-end shrink-0">
+                      <VolumeActionBadge action={etf.volume_flow.volume_action} />
+                    </div>
+
+                    <span
+                      className="text-right font-mono-num text-xs font-medium whitespace-nowrap"
+                      style={{
+                        color:
+                          (etf.volume_flow.rvol ?? 0) >= 2
+                            ? 'var(--amber-text)'
+                            : 'var(--text-primary)',
+                      }}
+                    >
+                      {formatRvol(etf.volume_flow.rvol)}
+                    </span>
+
+                    <PctText
+                      value={etf.ret['1d']}
+                      className="text-right text-xs font-semibold whitespace-nowrap"
+                    />
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* BOTTOM SECTION: 大白话四象限轮动矩阵 + RRG 周度轨迹图 */}
+      <section className="tv-pane overflow-hidden" aria-label="大白话四象限轮动矩阵与 RRG 轨迹图">
+        {/* Header & Group Switcher */}
+        <div className="px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Compass className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+            <h2 className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+              大白话四象限轮动矩阵 &amp; RRG 相对强弱轨迹（基准 SPY = 100）
+            </h2>
+            {partialWeekDate && (
+              <span
+                className="hidden sm:inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 text-[10px]"
+                style={{
+                  backgroundColor: 'var(--amber-soft)',
+                  borderColor: 'var(--amber-border)',
+                  color: 'var(--amber-text)',
+                }}
+              >
+                <Sparkles className="h-2.5 w-2.5" />
+                未满周截至 <span className="font-mono-num">{partialWeekDate}</span>
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {isMobile && (
+              <div className="inline-flex rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+                {(
+                  [
+                    { id: 'all', label: '全轨' },
+                    { id: 'top6', label: 'Top6' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMobileRrgScope(m.id)}
+                    className="px-2 py-0.5 rounded-[2px] text-[11px] font-medium"
+                    style={
+                      mobileRrgScope === m.id
+                        ? { backgroundColor: 'var(--accent)', color: 'var(--text-inverse)' }
+                        : { color: 'var(--text-secondary)' }
+                    }
+                  >
+                    {m.label}
                   </button>
                 ))}
               </div>
             )}
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-              {/* Chart Canvas */}
-              <div className="lg:col-span-8 relative rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
-                {/* Crisp Quadrant Corner Labels */}
-                <span
-                  className="pointer-events-none absolute top-3 left-14 z-10 text-[10px] font-semibold tracking-wide"
-                  style={{ color: 'var(--q-improving)' }}
-                >
-                  改善 Improving
-                </span>
-                <span
-                  className="pointer-events-none absolute top-3 right-5 z-10 text-[10px] font-semibold tracking-wide"
-                  style={{ color: 'var(--q-leading)' }}
-                >
-                  领涨 Leading
-                </span>
-                <span
-                  className="pointer-events-none absolute bottom-10 left-14 z-10 text-[10px] font-semibold tracking-wide"
-                  style={{ color: 'var(--q-lagging)' }}
-                >
-                  落后 Lagging
-                </span>
-                <span
-                  className="pointer-events-none absolute bottom-10 right-5 z-10 text-[10px] font-semibold tracking-wide"
-                  style={{ color: 'var(--q-weakening)' }}
-                >
-                  转弱 Weakening
-                </span>
-
-                <EChartBox
-                  option={rrgOption}
-                  className="h-[340px] sm:h-[400px] w-full"
-                  onClick={handleRrgClick}
-                  onMouseOver={handleRrgMouseOver}
-                  onGlobalOut={() => !isMobile && setHoveredTicker(null)}
-                />
-              </div>
-
-              {/* Desktop Interactive Legend Rail */}
-              <div className="hidden lg:flex lg:col-span-4 flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] overflow-hidden">
-                <div className="px-3 py-2 border-b border-[var(--border-subtle)] flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                  <span>悬停聚焦轨迹 · 点击展开详情</span>
-                  <span className="font-mono-num">{rrgGroupItems.length} 只</span>
-                </div>
-                <div className="flex-1 max-h-[372px] overflow-y-auto divide-y divide-[var(--border-hairline)]">
-                  {rrgGroupItems.map((etf) => {
-                    const lastPt = etf.rrg!.tail[etf.rrg!.tail.length - 1];
-                    const isHovered = hoveredTicker === etf.ticker;
-                    const transitioned =
-                      etf.rrg!.quadrant &&
-                      etf.rrg!.prev_quadrant &&
-                      etf.rrg!.quadrant !== etf.rrg!.prev_quadrant;
-                    return (
-                      <button
-                        key={etf.ticker}
-                        type="button"
-                        onMouseEnter={() => setHoveredTicker(etf.ticker)}
-                        onMouseLeave={() => setHoveredTicker(null)}
-                        onClick={() => onOpenDrawer(etf.ticker)}
-                        className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors"
-                        style={{
-                          backgroundColor: isHovered ? 'var(--bg-hover)' : 'transparent',
-                        }}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono-num text-xs font-bold text-[var(--text-primary)]">
-                              {etf.ticker}
-                            </span>
-                            <span className="text-xs text-[var(--text-secondary)] truncate">
-                              {etf.name_zh}
-                            </span>
-                            {transitioned && (
-                              <span
-                                className="rounded px-1 py-0.2 text-[10px]"
-                                style={{
-                                  backgroundColor: 'var(--amber-soft)',
-                                  color: 'var(--amber-text)',
-                                }}
-                              >
-                                跃迁
-                              </span>
-                            )}
-                          </div>
-                          <div className="font-mono-num text-[10px] text-[var(--text-muted)] mt-0.5">
-                            RS {lastPt.rs.toFixed(1)} · Mom {lastPt.mom.toFixed(1)}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {etf.rrg?.quadrant && <QuadrantBadge quadrant={etf.rrg.quadrant} compact />}
-                          <PctText value={etf.ret['1d']} className="text-xs font-medium w-13 text-right" />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Mobile Pinned Selected Node Detail Strip */}
-            {isMobile && mobileSelectedEtf && mobileSelectedEtf.rrg && (
-              <div
-                className="mt-2.5 rounded-lg border p-3 flex items-center justify-between gap-2"
-                style={{
-                  backgroundColor: 'var(--bg-elevated)',
-                  borderColor: 'var(--border-strong)',
-                }}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono-num text-sm font-bold text-[var(--text-primary)]">
-                      {mobileSelectedEtf.ticker}
-                    </span>
-                    <span className="text-xs text-[var(--text-secondary)] truncate">
-                      {mobileSelectedEtf.name_zh}
-                    </span>
-                    {mobileSelectedEtf.rrg.quadrant && (
-                      <QuadrantBadge quadrant={mobileSelectedEtf.rrg.quadrant} compact />
-                    )}
-                  </div>
-                  <div className="mt-1 flex items-center gap-3 font-mono-num text-[11px] text-[var(--text-muted)]">
-                    <span>
-                      RS {mobileSelectedEtf.rrg.tail[mobileSelectedEtf.rrg.tail.length - 1].rs.toFixed(1)}
-                    </span>
-                    <span>
-                      Mom {mobileSelectedEtf.rrg.tail[mobileSelectedEtf.rrg.tail.length - 1].mom.toFixed(1)}
-                    </span>
-                    <PctText value={mobileSelectedEtf.ret['1d']} className="font-semibold" />
-                  </div>
-                </div>
+            <div
+              className="inline-flex rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+              role="group"
+              aria-label="RRG 拖尾周数"
+            >
+              {([4, 8] as const).map((w) => (
                 <button
+                  key={w}
                   type="button"
-                  onClick={() => onOpenDrawer(mobileSelectedEtf.ticker)}
-                  className="shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold"
-                  style={{ backgroundColor: 'var(--accent)', color: 'var(--text-inverse)' }}
+                  onClick={() => setTailWeeks(w)}
+                  className="px-2 py-0.5 rounded-[2px] font-mono-num text-[11px] font-semibold transition-colors"
+                  style={
+                    tailWeeks === w
+                      ? { backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }
+                      : { color: 'var(--text-muted)' }
+                  }
                 >
-                  看详情
+                  {w}周轨迹
                 </button>
-              </div>
-            )}
-          </>
-        ) : (
-          /* Four-Quadrant Card Board View */
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {QUADRANTS_ORDER.map((q) => {
-              const items = quadrantGroups[q];
-              const qMeta = RRG_QUADRANT_META[q];
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* 6 RRG Group Pills */}
+        <div className="px-3 py-1.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1">
+            {RRG_GROUPS.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => setRrgGroup(g.id)}
+                data-active={rrgGroup === g.id}
+                className="tv-pill shrink-0"
+              >
+                {g.name_zh}
+              </button>
+            ))}
+          </div>
+          <span className="hidden md:inline font-mono-num text-[11px] text-[var(--text-muted)] shrink-0">
+            悬停左侧标签联动高亮右侧轨迹 · 点击任意标的直达 K 线
+          </span>
+        </div>
+
+        {/* Side-by-Side: Left 6 Cols 4-Quadrant Action Matrix + Right 6 Cols Interactive RRG Chart */}
+        <div className="p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+          {/* Left 6 Cols: Beginner-Friendly 4-Quadrant Action Matrix */}
+          <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {QUADRANT_ACTION_CARDS.map((qCard) => {
+              const items = quadrantBuckets[qCard.id];
               return (
                 <div
-                  key={q}
-                  className="rounded-lg border p-3"
-                  style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
+                  key={qCard.id}
+                  className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] flex flex-col overflow-hidden"
                 >
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border-subtle)]">
-                    <div className="flex items-center gap-2">
-                      <QuadrantBadge quadrant={q} />
-                      <span className="text-[11px] text-[var(--text-muted)]">{qMeta.desc}</span>
+                  <div
+                    className="px-2.5 py-2 border-b border-[var(--border-subtle)] flex items-start justify-between gap-2"
+                    style={{ backgroundColor: qCard.bgVar }}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="h-2 w-2 rounded-full shrink-0"
+                          style={{ backgroundColor: qCard.colorVar }}
+                        />
+                        <span
+                          className="text-xs font-bold leading-tight"
+                          style={{ color: qCard.colorVar }}
+                        >
+                          {qCard.title}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                        {qCard.subtitle}
+                      </div>
                     </div>
-                    <span className="font-mono-num text-xs text-[var(--text-muted)]">
-                      {items.length}
+                    <span className="font-mono-num text-[11px] font-semibold text-[var(--text-secondary)] shrink-0">
+                      {items.length} 只
                     </span>
                   </div>
 
-                  {items.length === 0 ? (
-                    <div className="py-4 text-center text-xs text-[var(--text-muted)]">
-                      当前无标的落入该象限
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-[var(--border-hairline)]">
-                      {items.map((etf) => {
-                        const lastPt = etf.rrg!.tail[etf.rrg!.tail.length - 1];
-                        const transitioned =
-                          etf.rrg!.prev_quadrant && etf.rrg!.prev_quadrant !== etf.rrg!.quadrant;
-                        return (
-                          <button
-                            key={etf.ticker}
-                            type="button"
-                            onClick={() => onOpenDrawer(etf.ticker)}
-                            className="w-full py-2 px-1 -mx-1 rounded flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors"
-                          >
-                            {/* Mobile Row 1 / Desktop Left */}
-                            <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span className="font-mono-num text-xs font-bold text-[var(--text-primary)] w-11 shrink-0">
+                  <div className="p-2 flex-1 max-h-[210px] overflow-y-auto">
+                    {items.length === 0 ? (
+                      <div className="h-full min-h-[68px] flex items-center justify-center text-[11px] text-[var(--text-muted)]">
+                        当前分组无标的处于该象限
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-1.5">
+                        {items.map((etf) => {
+                          const prevQ = etf.rrg?.prev_quadrant;
+                          const isNewlyEntered = Boolean(prevQ && prevQ !== etf.rrg?.quadrant);
+                          const isFocused =
+                            hoveredRrgTicker === etf.ticker || activeTicker === etf.ticker;
+                          return (
+                            <button
+                              key={etf.ticker}
+                              type="button"
+                              onMouseEnter={() => !isMobile && setHoveredRrgTicker(etf.ticker)}
+                              onMouseLeave={() => !isMobile && setHoveredRrgTicker(null)}
+                              onClick={() => onSelectTicker(etf.ticker, true)}
+                              className="w-full px-2 py-1.5 rounded-[3px] border text-left flex items-center justify-between gap-1.5 transition-colors hover:bg-[var(--bg-hover)]"
+                              style={{
+                                backgroundColor: isFocused
+                                  ? 'var(--bg-elevated)'
+                                  : 'var(--bg-surface)',
+                                borderColor: isFocused
+                                  ? qCard.colorVar
+                                  : 'var(--border-subtle)',
+                              }}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="font-mono-num text-xs font-bold text-[var(--text-primary)] shrink-0">
                                   {etf.ticker}
                                 </span>
-                                <span className="text-xs text-[var(--text-primary)] sm:text-[var(--text-secondary)] truncate">
+                                <span className="text-xs text-[var(--text-secondary)] truncate">
                                   {etf.name_zh}
                                 </span>
+                                {isNewlyEntered && prevQ && (
+                                  <span
+                                    title={`上周位于「${RRG_QUADRANT_META[prevQ].label}」象限`}
+                                    className="shrink-0 rounded-[2px] border px-1 py-0.5 text-[10px] font-semibold leading-none"
+                                    style={{
+                                      backgroundColor: 'var(--amber-soft)',
+                                      borderColor: 'var(--amber-border)',
+                                      color: 'var(--amber-text)',
+                                    }}
+                                  >
+                                    本周新切入
+                                  </span>
+                                )}
                               </div>
                               <PctText
                                 value={etf.ret['1d']}
-                                className="sm:hidden font-medium text-xs shrink-0"
+                                className="text-xs font-semibold shrink-0"
                               />
-                              {transitioned && etf.rrg!.prev_quadrant && (
-                                <span
-                                  className="hidden sm:inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] whitespace-nowrap shrink-0"
-                                  style={{
-                                    backgroundColor: 'var(--amber-soft)',
-                                    color: 'var(--amber-text)',
-                                  }}
-                                >
-                                  {RRG_QUADRANT_META[etf.rrg!.prev_quadrant].label}
-                                  <ArrowRight className="h-2.5 w-2.5" />
-                                  {qMeta.label}
-                                </span>
-                              )}
-                            </div>
-                            {/* Mobile Row 2 / Desktop Right */}
-                            <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 font-mono-num text-xs">
-                              <span className="text-[11px] text-[var(--text-muted)]">
-                                <span className="sm:hidden">
-                                  RS {lastPt.rs.toFixed(1)} · Mom {lastPt.mom.toFixed(1)}
-                                </span>
-                                <span className="hidden sm:inline">
-                                  {lastPt.rs.toFixed(1)}/{lastPt.mom.toFixed(1)}
-                                </span>
-                              </span>
-                              {transitioned && etf.rrg!.prev_quadrant && (
-                                <span
-                                  className="sm:hidden inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] whitespace-nowrap shrink-0"
-                                  style={{
-                                    backgroundColor: 'var(--amber-soft)',
-                                    color: 'var(--amber-text)',
-                                  }}
-                                >
-                                  {RRG_QUADRANT_META[etf.rrg!.prev_quadrant].label}
-                                  <ArrowRight className="h-2.5 w-2.5" />
-                                  {qMeta.label}
-                                </span>
-                              )}
-                              <PctText
-                                value={etf.ret['1d']}
-                                className="hidden sm:inline-block font-medium w-14 text-right"
-                              />
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}
           </div>
-        )}
-      </section>
 
-      {/* Section B: 8-Category HTML/CSS Grid Heatmap Matrix (Strictly no Canvas) */}
-      <section className="terminal-panel p-4" aria-label="8 类分组多周期热力矩阵">
-        <SectionHeader
-          title="8 类分组收益热力矩阵"
-          subtitle="每次展示单类 10~20 行 · 原生 HTML 网格高对比渲染"
-        />
-
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {CATEGORIES.map((cat) => {
-              const active = heatmapCat === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setHeatmapCat(cat.id)}
-                  className="rounded-md border px-2.5 py-1 text-xs font-medium transition-colors"
-                  style={
-                    active
-                      ? {
-                          backgroundColor: 'var(--accent-soft)',
-                          borderColor: 'var(--accent-border)',
-                          color: 'var(--accent)',
-                        }
-                      : {
-                          backgroundColor: 'var(--bg-subtle)',
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-secondary)',
-                        }
-                  }
-                >
-                  {cat.layer} {cat.short_zh}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex md:hidden items-center gap-1">
-            {RETURN_HORIZONS.filter((h) => h.id !== '1d').map((h) => (
-              <button
-                key={h.id}
-                type="button"
-                onClick={() => {
-                  setMobileHeatHorizon(h.id);
-                  toggleHeatSort(h.id);
-                }}
-                className="rounded px-2 py-0.5 font-mono-num text-[11px] font-medium"
-                style={
-                  mobileHeatHorizon === h.id
-                    ? { backgroundColor: 'var(--bg-active)', color: 'var(--text-primary)' }
-                    : { color: 'var(--text-muted)' }
-                }
-              >
-                {h.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Desktop HTML/CSS Grid Matrix */}
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
-                <th className="py-2 pr-3 text-left font-medium">标的</th>
-                <th className="py-2 px-2 text-right font-medium">现价</th>
-                <th className="py-2 px-2 text-right font-medium">量比</th>
-                {RETURN_HORIZONS.map((h) => {
-                  const isSorted = heatSortHorizon === h.id;
-                  return (
-                    <th key={h.id} className="py-2 px-1 text-right font-medium w-[88px]">
-                      <button
-                        type="button"
-                        onClick={() => toggleHeatSort(h.id)}
-                        className="inline-flex items-center justify-end gap-0.5 w-full hover:text-[var(--text-primary)] font-mono-num"
-                        style={{ color: isSorted ? 'var(--accent)' : undefined }}
-                      >
-                        {h.label}
-                        {isSorted &&
-                          (heatSortDir === 'desc' ? (
-                            <ArrowDown className="h-3 w-3" />
-                          ) : (
-                            <ArrowUp className="h-3 w-3" />
-                          ))}
-                      </button>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-hairline)]">
-              {heatmapRows.map((etf) => (
-                <tr
-                  key={etf.ticker}
-                  onClick={() => onOpenDrawer(etf.ticker)}
-                  className="cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
-                >
-                  <td className="py-1.5 pr-3 whitespace-nowrap">
-                    <span className="font-mono-num font-semibold text-[var(--text-primary)] mr-2 inline-block w-11">
-                      {etf.ticker}
-                    </span>
-                    <span className="text-[var(--text-secondary)]">{etf.name_zh}</span>
-                  </td>
-                  <td className="py-1.5 px-2 text-right font-mono-num text-[var(--text-primary)]">
-                    ${formatPrice(etf.price)}
-                  </td>
-                  <td className="py-1.5 px-2 text-right font-mono-num text-[var(--text-secondary)]">
-                    {formatRvol(etf.volume_flow.rvol)}
-                  </td>
-                  {RETURN_HORIZONS.map((h) => {
-                    const val = etf.ret[h.id];
-                    return (
-                      <td key={h.id} className="py-1 px-1 text-right">
-                        <div
-                          className="rounded px-2 py-1 font-mono-num text-[12px] font-medium"
-                          style={{
-                            backgroundColor: getHeatCellBg(val, h.id),
-                            color: getDirectionColorVar(val),
-                          }}
-                        >
-                          {formatPct(val)}
-                        </div>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Mobile 3-Column Zero-Overflow Grid */}
-        <div className="md:hidden divide-y divide-[var(--border-hairline)]">
-          <div className="grid grid-cols-[1fr_74px_74px] gap-1.5 pb-1.5 text-[11px] text-[var(--text-muted)]">
-            <span>标的</span>
-            <span className="text-right font-mono-num">1D</span>
-            <span className="text-right font-mono-num">{mobileHeatHorizon.toUpperCase()}</span>
-          </div>
-          {heatmapRows.map((etf) => (
-            <button
-              key={etf.ticker}
-              type="button"
-              onClick={() => onOpenDrawer(etf.ticker)}
-              className="w-full py-2 grid grid-cols-[1fr_74px_74px] items-center gap-1.5 text-left"
+          {/* Right 6 Cols: Interactive ECharts RRG Scatter + 8-Week Trail */}
+          <div className="lg:col-span-6 relative rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 min-h-[340px] sm:min-h-[410px]">
+            <span
+              className="pointer-events-none absolute top-2.5 left-12 z-10 text-[10px] font-semibold"
+              style={{ color: 'var(--q-improving)' }}
             >
-              <div className="min-w-0">
-                <div className="flex items-baseline gap-1.5">
-                  <span className="font-mono-num text-xs font-bold text-[var(--text-primary)]">
-                    {etf.ticker}
-                  </span>
-                  <span className="text-xs text-[var(--text-secondary)] truncate">
-                    {etf.name_zh}
-                  </span>
-                </div>
-                <div className="text-[10px] text-[var(--text-muted)] font-mono-num">
-                  ${formatPrice(etf.price)} · 量比 {formatRvol(etf.volume_flow.rvol)}
-                </div>
-              </div>
-              <div
-                className="rounded px-1.5 py-1 text-right font-mono-num text-xs font-medium"
-                style={{
-                  backgroundColor: getHeatCellBg(etf.ret['1d'], '1d'),
-                  color: getDirectionColorVar(etf.ret['1d']),
-                }}
-              >
-                {formatPct(etf.ret['1d'])}
-              </div>
-              <div
-                className="rounded px-1.5 py-1 text-right font-mono-num text-xs font-medium"
-                style={{
-                  backgroundColor: getHeatCellBg(etf.ret[mobileHeatHorizon], mobileHeatHorizon),
-                  color: getDirectionColorVar(etf.ret[mobileHeatHorizon]),
-                }}
-              >
-                {formatPct(etf.ret[mobileHeatHorizon])}
-              </div>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Section C: Full-Pool Anomaly Radar Top 25 */}
-      <section className="terminal-panel p-4" aria-label="全池量价异动雷达">
-        <SectionHeader
-          title={`全池量价异动雷达 (${anomalyRows.length})`}
-          subtitle="过滤现金与停牌标的 · 最多呈现 Top 25"
-        />
-
-        {/* Filter Bar */}
-        <div className="flex flex-wrap items-center gap-2 mb-3">
-          <div className="relative inline-flex items-center">
-            <select
-              aria-label="按分类筛选异动"
-              value={anomCat}
-              onChange={(e) => setAnomCat(e.target.value as 'all' | CategoryId)}
-              className="h-8 appearance-none rounded-lg border pl-2.5 pr-7 text-xs text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
-              style={{
-                backgroundColor: 'var(--bg-subtle)',
-                borderColor: 'var(--border-subtle)',
-              }}
+              底部回暖 Improving
+            </span>
+            <span
+              className="pointer-events-none absolute top-2.5 right-4 z-10 text-[10px] font-semibold"
+              style={{ color: 'var(--q-leading)' }}
             >
-              <option value="all" style={{ backgroundColor: 'var(--bg-surface)' }}>
-                全部 8 大分类
-              </option>
-              {CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id} style={{ backgroundColor: 'var(--bg-surface)' }}>
-                  {c.layer} {c.name_zh}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-[var(--text-muted)]"
-              strokeWidth={2}
+              领涨强势 Leading
+            </span>
+            <span
+              className="pointer-events-none absolute bottom-9 left-12 z-10 text-[10px] font-semibold"
+              style={{ color: 'var(--q-lagging)' }}
+            >
+              弱势挨打 Lagging
+            </span>
+            <span
+              className="pointer-events-none absolute bottom-9 right-4 z-10 text-[10px] font-semibold"
+              style={{ color: 'var(--q-weakening)' }}
+            >
+              高位转弱 Weakening
+            </span>
+
+            <EChartBox
+              option={rrgOption}
+              className="h-[340px] sm:h-[420px] w-full"
+              onClick={handleRrgClick}
+              onMouseOver={handleRrgHover}
+              onGlobalOut={() => !isMobile && setHoveredRrgTicker(null)}
             />
           </div>
-
-          <div className="flex flex-wrap items-center gap-1">
-            {(
-              [
-                { id: 'all', label: '全部级别' },
-                { id: 'strong_anomaly', label: '强异动' },
-                { id: 'extreme_move', label: '极端波动' },
-                { id: 'heavy_turnover', label: '巨量换手' },
-              ] as const
-            ).map((lvl) => (
-              <button
-                key={lvl.id}
-                type="button"
-                onClick={() => setAnomLevel(lvl.id)}
-                className="rounded-md border px-2 py-1 text-xs font-medium transition-colors"
-                style={
-                  anomLevel === lvl.id
-                    ? {
-                        backgroundColor: 'var(--accent-soft)',
-                        borderColor: 'var(--accent-border)',
-                        color: 'var(--accent)',
-                      }
-                    : {
-                        backgroundColor: 'var(--bg-subtle)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-secondary)',
-                      }
-                }
-              >
-                {lvl.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-1">
-            {(
-              [
-                { id: 'all', label: '全方向' },
-                { id: 'bull', label: '收涨' },
-                { id: 'bear', label: '收跌' },
-              ] as const
-            ).map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => setAnomDir(d.id)}
-                className="rounded-md border px-2 py-1 text-xs font-medium transition-colors"
-                style={
-                  anomDir === d.id
-                    ? {
-                        backgroundColor: 'var(--bg-active)',
-                        borderColor: 'var(--border-strong)',
-                        color: 'var(--text-primary)',
-                      }
-                    : {
-                        backgroundColor: 'var(--bg-subtle)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-secondary)',
-                      }
-                }
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
         </div>
-
-        {anomalyRows.length === 0 ? (
-          <div className="py-10 text-center text-xs text-[var(--text-muted)]">
-            当前筛选条件下暂无符合阈值的量价异动标的。
-          </div>
-        ) : (
-          <div className="divide-y divide-[var(--border-hairline)]">
-            {anomalyRows.map((etf) => {
-              const cat = CATEGORY_MAP[etf.category];
-              const lvl = ANOMALY_LEVEL_META[etf.volume_flow.anomaly_level];
-              return (
-                <button
-                  key={etf.ticker}
-                  type="button"
-                  onClick={() => onOpenDrawer(etf.ticker)}
-                  className="w-full py-2.5 px-1.5 -mx-1.5 rounded-md flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="font-mono-num text-xs font-bold text-[var(--text-primary)] w-11 shrink-0">
-                      {etf.ticker}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-medium text-[var(--text-primary)] truncate">
-                          {etf.name_zh}
-                        </span>
-                        <span
-                          className="rounded px-1.5 py-0.5 text-[10px] shrink-0"
-                          style={{
-                            backgroundColor: 'var(--bg-elevated)',
-                            color: 'var(--text-muted)',
-                          }}
-                        >
-                          {cat.short_zh}
-                        </span>
-                        <span
-                          className="hidden sm:inline rounded px-1.5 py-0.5 text-[10px] shrink-0"
-                          style={{
-                            backgroundColor:
-                              etf.volume_flow.anomaly_level === 'strong_anomaly'
-                                ? 'var(--amber-soft)'
-                                : 'var(--bg-elevated)',
-                            color:
-                              etf.volume_flow.anomaly_level === 'strong_anomaly'
-                                ? 'var(--amber-text)'
-                                : 'var(--text-secondary)',
-                          }}
-                        >
-                          {lvl.label}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-2.5 font-mono-num text-[11px] text-[var(--text-muted)]">
-                        <span>量比 {formatRvol(etf.volume_flow.rvol)}</span>
-                        <span>
-                          波动{' '}
-                          {etf.volume_flow.z_ret !== null
-                            ? `${etf.volume_flow.z_ret.toFixed(1)}x`
-                            : '—'}
-                        </span>
-                        {etf.volume_flow.flow_5d !== null && (
-                          <span className="hidden sm:inline">
-                            5日资金倾向{' '}
-                            <span style={{ color: getDirectionColorVar(etf.volume_flow.flow_5d) }}>
-                              {etf.volume_flow.flow_5d > 0 ? '净买' : '净卖'}{' '}
-                              {Math.abs(Math.round(etf.volume_flow.flow_5d * 100))}%
-                            </span>
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 shrink-0 ml-auto">
-                    <span className="hidden md:inline font-mono-num text-xs text-[var(--text-secondary)]">
-                      ${formatPrice(etf.price)}
-                    </span>
-                    <PctText
-                      value={etf.ret['1d']}
-                      className="text-xs font-semibold w-15 text-right"
-                    />
-                    <VolumeActionBadge action={etf.volume_flow.volume_action} />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
       </section>
     </div>
   );

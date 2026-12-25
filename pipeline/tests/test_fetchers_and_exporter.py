@@ -14,6 +14,10 @@ import pytest
 
 from src.export_schemas import REPO_ROOT
 from src.exporter import (
+    DAILY_CANDLE_DAYS,
+    MAX_HISTORY_DAYS,
+    build_long_ticker_history,
+    dump_strict_json,
     export_snapshot_bundle,
     load_strict_json,
     reindex_stale_history_series,
@@ -427,3 +431,236 @@ def test_stale_history_reindex_and_archive_60_file_prune(tmp_path: Path) -> None
     disk_archives = list((out_dir / "archive").glob("*.json"))
     assert len(disk_archives) == 60
     assert not (out_dir / ".skip_deploy").exists()
+
+
+def test_build_long_ticker_history_ohlcv_hybrid_split_envelope_and_fallbacks() -> None:
+    assert MAX_HISTORY_DAYS == 252
+    assert DAILY_CANDLE_DAYS == 504
+    assert build_long_ticker_history(pd.DataFrame()) == []
+    assert build_long_ticker_history(pd.DataFrame({"Open": [100.0]})) == []
+
+    # 1. >504-row daily + W-FRI weekly hybrid split with real trading dates (holiday Friday dropped)
+    all_bdays = pd.bdate_range("2024-01-02", "2026-12-18")
+    # Drop Good Friday 2024-03-29 so that week's real last session in `older` is Thu 2024-03-28
+    trading_days = all_bdays[all_bdays != pd.Timestamp("2024-03-29")]
+    assert len(trading_days) > 700
+
+    n = len(trading_days)
+    closes = np.linspace(200.0, 450.0, n)
+    opens = closes - 1.25
+    highs = closes + 2.50
+    lows = closes - 2.75
+    vols = np.full(n, 100_000.0)
+
+    # Set deterministic values on Mon..Thu of 2024-03-25..2024-03-28 to verify exact W-FRI OHLCV math
+    wk_mask = (trading_days >= pd.Timestamp("2024-03-25")) & (
+        trading_days <= pd.Timestamp("2024-03-28")
+    )
+    wk_indices = np.flatnonzero(wk_mask)
+    assert len(wk_indices) == 4
+    opens[wk_indices] = [210.10, 212.00, 211.50, 214.00]
+    highs[wk_indices] = [213.00, 219.45, 215.00, 216.20]
+    lows[wk_indices] = [209.50, 207.15, 210.00, 213.10]
+    closes[wk_indices] = [212.20, 211.80, 214.10, 215.85]
+    vols[wk_indices] = [10_000.0, 20_000.0, 30_000.0, 40_000.0]
+
+    tz_idx = trading_days.tz_localize("America/New_York")
+    df_long = pd.DataFrame(
+        {"Open": opens, "High": highs, "Low": lows, "Close": closes, "Volume": vols},
+        index=tz_idx,
+    )
+    # Inject an earlier duplicate bar for the final date to verify deduplication keeps last
+    dup_row = pd.DataFrame(
+        {"Open": [999.0], "High": [999.0], "Low": [999.0], "Close": [999.0], "Volume": [1.0]},
+        index=pd.DatetimeIndex([pd.Timestamp("2026-12-18 09:30", tz="America/New_York")]),
+    )
+    df_with_dup = pd.concat(
+        [
+            dup_row,
+            df_long.iloc[:-1],
+            pd.DataFrame(
+                {
+                    "Open": [opens[-1]],
+                    "High": [highs[-1]],
+                    "Low": [lows[-1]],
+                    "Close": [closes[-1]],
+                    "Volume": [vols[-1]],
+                },
+                index=pd.DatetimeIndex([pd.Timestamp("2026-12-18 16:00", tz="America/New_York")]),
+            ),
+        ]
+    )
+
+    pts = build_long_ticker_history(df_with_dup)
+    assert len(pts) > DAILY_CANDLE_DAYS + 40
+
+    daily_pts = pts[-DAILY_CANDLE_DAYS:]
+    weekly_pts = pts[:-DAILY_CANDLE_DAYS]
+    expected_daily_dates = [d.strftime("%Y-%m-%d") for d in trading_days[-DAILY_CANDLE_DAYS:]]
+    assert [p[0] for p in daily_pts] == expected_daily_dates
+    assert daily_pts[-1][4] == round(float(closes[-1]), 2)  # kept 16:00 close, not 999.0
+
+    older_date_set = {d.strftime("%Y-%m-%d") for d in trading_days[:-DAILY_CANDLE_DAYS]}
+    for wp in weekly_pts:
+        assert wp[0] in older_date_set, f"Weekly bar date {wp[0]} is not a real trading date!"
+        assert wp[0] < daily_pts[0][0]
+
+    # Holiday week MUST land on real trading Thursday 2024-03-28 (NOT synthetic 2024-03-29)
+    wk_by_date = {p[0]: p for p in weekly_pts}
+    assert "2024-03-29" not in wk_by_date
+    assert wk_by_date["2024-03-28"] == ["2024-03-28", 210.1, 219.45, 207.15, 215.85, 100000]
+
+    for i, bar in enumerate(pts):
+        assert len(bar) == 6
+        d_str, o, h, low_v, c, v = bar
+        if i > 0:
+            assert pts[i - 1][0] < d_str
+        assert low_v <= min(o, c) <= max(o, c) <= h
+        assert isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+    # 2. Envelope clamping, missing/non-positive/NaN/Inf Open/High/Low/Volume & Close filtering
+    messy_dates = pd.to_datetime(
+        [
+            "2026-12-10",
+            "2026-12-11",
+            "2026-12-14",
+            "2026-12-15",
+            "2026-12-16",
+            "2026-12-17",
+        ]
+    )
+    messy_df = pd.DataFrame(
+        {
+            "Open": [105.0, np.nan, -4.0, 90.0, 100.0, 100.0],
+            "High": [98.0, np.inf, 0.0, 95.0, 110.0, 110.0],  # row 0 inverted High < Open & Close
+            "Low": [112.0, -np.inf, np.nan, 85.0, 95.0, 95.0],  # row 0 inverted Low > Open & Close
+            "Close": [100.0, 50.256, 80.5, 0.0, -5.0, np.nan],  # last 3 rows invalid Close -> dropped
+            "Volume": [1500.6, -200.0, np.inf, 1000.0, 1000.0, 1000.0],
+        },
+        index=messy_dates,
+    )
+    clamped = build_long_ticker_history(messy_df)
+    assert clamped == [
+        ["2026-12-10", 105.0, 105.0, 100.0, 100.0, 1501],
+        ["2026-12-11", 50.26, 50.26, 50.26, 50.26, 0],
+        ["2026-12-14", 80.5, 80.5, 80.5, 80.5, 0],
+    ]
+
+    # 3. Close-only DataFrame (missing Open, High, Low, Volume columns entirely)
+    close_only = pd.DataFrame(
+        {"Close": [123.456, 124.1]},
+        index=pd.to_datetime(["2026-12-17", "2026-12-18"]),
+    )
+    assert build_long_ticker_history(close_only) == [
+        ["2026-12-17", 123.46, 123.46, 123.46, 123.46, 0],
+        ["2026-12-18", 124.1, 124.1, 124.1, 124.1, 0],
+    ]
+
+
+def test_export_snapshot_bundle_writes_ohlcv_tickers_and_strict_no_nan(tmp_path: Path) -> None:
+    with pytest.raises(ValueError):
+        dump_strict_json({"bad": float("nan")})
+    with pytest.raises(ValueError):
+        dump_strict_json({"bad": float("inf")})
+
+    mock_dir = REPO_ROOT / "web" / "mock-data"
+    snap_raw = load_strict_json(mock_dir / "latest.json")
+    hist_groups = {
+        grp: HistoryGroup.model_validate(load_strict_json(mock_dir / "history" / f"{grp}.json"))
+        for grp in ALL_HISTORY_GROUPS
+    }
+
+    state_dir = tmp_path / "state"
+    state_tickers = state_dir / "public_data" / "history" / "tickers"
+    state_tickers.mkdir(parents=True)
+    preserved_payload = dump_strict_json(
+        {
+            "ticker": "TLT",
+            "as_of": "2026-12-17",
+            "granularity": "ohlcv_daily_2y_weekly_10y",
+            "points": [["2026-12-17", 89.5, 90.1, 89.2, 89.6, 1200000]],
+        }
+    )
+    (state_tickers / "TLT.json").write_text(preserved_payload, encoding="utf-8")
+
+    dates = pd.bdate_range(end="2026-12-18", periods=620)
+    spy_closes = np.linspace(420.0, 612.0, len(dates))
+    spy_df = pd.DataFrame(
+        {
+            "Open": spy_closes * 0.998,
+            "High": spy_closes * 1.006,
+            "Low": spy_closes * 0.994,
+            "Close": spy_closes,
+            "Volume": np.full(len(dates), 35_000_000.0),
+        },
+        index=dates,
+    )
+    qqq_df = pd.DataFrame(
+        {
+            "Open": [np.nan, 535.0],
+            "High": [530.0, 540.0],
+            "Low": [545.0, 532.0],  # row 0 inverted Low > Close -> clamped
+            "Close": [536.25, 538.0],
+            "Volume": [np.nan, 22_000_000.0],
+        },
+        index=pd.to_datetime(["2026-12-17", "2026-12-18"]),
+    )
+    vix_df = pd.DataFrame(
+        {"Close": [16.1, 15.42]},
+        index=pd.to_datetime(["2026-12-17", "2026-12-18"]),
+    )
+
+    out_dir = tmp_path / "out"
+    export_snapshot_bundle(
+        snapshot_dict=snap_raw,
+        history_groups=hist_groups,
+        state_dir=state_dir,
+        output_dir=out_dir,
+        frames={"SPY": spy_df, "QQQ": qqq_df, "^VIX": vix_df},
+    )
+
+    out_tickers = out_dir / "history" / "tickers"
+    assert not (out_tickers / "^VIX.json").exists()
+    assert (out_tickers / "TLT.json").exists()
+
+    spy_pack = load_strict_json(out_tickers / "SPY.json")
+    assert spy_pack["ticker"] == "SPY"
+    assert spy_pack["as_of"] == "2026-12-18"
+    assert spy_pack["granularity"] == "ohlcv_daily_2y_weekly_10y"
+    assert len(spy_pack["points"]) > DAILY_CANDLE_DAYS
+    assert all(len(pt) == 6 and pt[3] <= min(pt[1], pt[4]) <= max(pt[1], pt[4]) <= pt[2] for pt in spy_pack["points"])
+
+    qqq_pack = load_strict_json(out_tickers / "QQQ.json")
+    assert qqq_pack["granularity"] == "ohlcv_daily_2y_weekly_10y"
+    assert qqq_pack["points"] == [
+        ["2026-12-17", 536.25, 536.25, 536.25, 536.25, 0],
+        ["2026-12-18", 535.0, 540.0, 532.0, 538.0, 22000000],
+    ]
+
+
+def test_mock_data_ticker_ohlcv_128_packs_valid() -> None:
+    cfg = _load_config()
+    expected_tickers = {
+        e.ticker for e in (list(cfg.etfs) + list(cfg.watchlist_extra)) if not e.ticker.startswith("^")
+    }
+    assert len(expected_tickers) == 128
+
+    tickers_dir = REPO_ROOT / "web" / "mock-data" / "history" / "tickers"
+    assert tickers_dir.is_dir()
+    disk_files = {p.name for p in tickers_dir.iterdir() if p.is_file()}
+    assert disk_files == {f"{tk}.json" for tk in expected_tickers}
+
+    for tk in sorted(expected_tickers):
+        pack = load_strict_json(tickers_dir / f"{tk}.json")
+        assert pack["ticker"] == tk
+        assert pack["as_of"] == "2026-12-18"
+        assert pack["granularity"] == "ohlcv_daily_2y_weekly_10y"
+        pts = pack["points"]
+        assert len(pts) > 650
+        for idx_pt, bar in enumerate(pts):
+            assert len(bar) == 6
+            d_str, o, h, low_v, c, v = bar
+            if idx_pt > 0:
+                assert pts[idx_pt - 1][0] < d_str
+            assert low_v > 0 and low_v <= min(o, c) <= max(o, c) <= h
+            assert isinstance(v, int) and not isinstance(v, bool) and v >= 0
