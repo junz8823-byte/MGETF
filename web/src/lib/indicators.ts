@@ -144,8 +144,6 @@ export function resampleToWeeklyBars(bars: OhlcvBar[]): OhlcvBar[] {
   return result;
 }
 
-export const resampleBarsToWeekly = resampleToWeeklyBars;
-
 /**
  * Computes the inclusive start date (`YYYY-MM-DD`) for a given `ChartTimeframe` anchored to `lastDateStr`.
  */
@@ -201,40 +199,6 @@ export function getVisibleLogicalRangeForTimeframe(
   };
 }
 
-export function sliceBarsByTimeframe(
-  bars: OhlcvBar[],
-  timeframe: ChartTimeframe,
-  asOfDate?: string | null,
-): {
-  allBars: OhlcvBar[];
-  visibleBars: OhlcvBar[];
-  startDate: string;
-  startIndex: number;
-  logicalRange: { from: number; to: number } | null;
-} {
-  const allBars = filterBarsAsOf(bars, asOfDate);
-  if (allBars.length === 0) {
-    return {
-      allBars: [],
-      visibleBars: [],
-      startDate: asOfDate ?? '',
-      startIndex: 0,
-      logicalRange: null,
-    };
-  }
-  const lastDate = allBars[allBars.length - 1]!.time;
-  const startDate = getTimeframeStartDate(lastDate, timeframe);
-  const rawIdx = allBars.findIndex((b) => b.time >= startDate);
-  const startIndex = rawIdx >= 0 ? rawIdx : 0;
-  return {
-    allBars,
-    visibleBars: allBars.slice(startIndex),
-    startDate,
-    startIndex,
-    logicalRange: getVisibleLogicalRangeForTimeframe(allBars, timeframe),
-  };
-}
-
 /**
  * Computes Simple Moving Average (`MA20`, `MA50`, `MA200`) in O(N).
  */
@@ -271,8 +235,6 @@ export function computeSma(
 
   return out;
 }
-
-export const computeSmaSeries = computeSma;
 
 /**
  * Computes Wilder's Relative Strength Index (`RSI`, default `period = 14`, smoothing `alpha = 1 / period`).
@@ -318,8 +280,6 @@ export function computeWilderRsi(
 
   return out;
 }
-
-export const computeWilderRsiSeries = computeWilderRsi;
 
 /**
  * Computes trailing 52-week high & low prices from `bars` for horizontal reference lines.

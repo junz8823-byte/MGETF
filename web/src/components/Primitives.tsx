@@ -1,7 +1,6 @@
-import type { ReactNode } from 'react';
-import type { RrgQuadrant, TrendState, VolumeAction } from '../types/dashboard';
+import type { TrendState, VolumeAction } from '../types/dashboard';
 import { formatPct, getDirectionColorVar } from '../lib/format';
-import { RRG_QUADRANT_META, TREND_STATE_META, VOLUME_ACTION_META } from '../lib/metadata';
+import { TREND_STATE_META, VOLUME_ACTION_META } from '../lib/metadata';
 
 export function PctText({
   value,
@@ -170,33 +169,6 @@ export function VolumeActionBadge({ action }: { action: VolumeAction }) {
   );
 }
 
-export function QuadrantBadge({
-  quadrant,
-  compact = false,
-}: {
-  quadrant: RrgQuadrant;
-  compact?: boolean;
-}) {
-  const meta = RRG_QUADRANT_META[quadrant];
-  const colorVar = `var(--q-${quadrant})`;
-  const bgVar = `var(--q-${quadrant}-bg)`;
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[3px] font-medium leading-tight ${
-        compact ? 'px-1.5 py-0.5 text-[11px]' : 'px-2 py-0.5 text-xs'
-      }`}
-      style={{ backgroundColor: bgVar, color: colorVar }}
-    >
-      <span
-        className="h-1.5 w-1.5 rounded-full shrink-0"
-        style={{ backgroundColor: colorVar }}
-      />
-      {meta.label}
-    </span>
-  );
-}
-
 export function TrendBadge({ state }: { state: TrendState }) {
   const meta = TREND_STATE_META[state];
   const styleMap: Record<typeof meta.tone, { bg: string; color: string }> = {
@@ -214,32 +186,6 @@ export function TrendBadge({ state }: { state: TrendState }) {
     >
       {meta.label}
     </span>
-  );
-}
-
-export function SectionHeader({
-  title,
-  subtitle,
-  right,
-}: {
-  title: string;
-  subtitle?: string;
-  right?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-      <div className="flex items-baseline gap-2 min-w-0">
-        <h2 className="text-[13px] sm:text-[14px] font-semibold tracking-[-0.01em] text-[var(--text-primary)] truncate">
-          {title}
-        </h2>
-        {subtitle && (
-          <span className="text-[11px] text-[var(--text-muted)] truncate hidden sm:inline">
-            {subtitle}
-          </span>
-        )}
-      </div>
-      {right && <div className="flex items-center gap-1.5 shrink-0">{right}</div>}
-    </div>
   );
 }
 

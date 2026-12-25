@@ -42,13 +42,12 @@
 ## 目录结构
 
 ```text
-├── docs/MGETF_OPTIMIZATION_PLAN.md   # v2.0.1 架构与算法施工蓝图（SSOT）
 ├── config/
 │   ├── etfs.json                     # 131 标的与 7 宏观锚单一真源
 │   └── schemas/                      # Pydantic v2 自动导出的 3 份 JSON Schema
 ├── pipeline/                         # Python 3.12+ 离线量化与采集引擎 (uv)
-├── web/                              # React + Vite + TS + Tailwind + ECharts 前端
-│   └── mock-data/                    # 通过全部 Schema 校验的本地开发拟真样本
+├── web/                              # React + Vite + TS + Tailwind + Lightweight-Charts/ECharts 看盘终端
+│   └── mock-data/                    # 通过全部 Schema 校验的 CI 契约与本地开发拟真样本
 └── .github/workflows/                # ci / daily-pipeline / deploy-web / keepalive
 ```
 

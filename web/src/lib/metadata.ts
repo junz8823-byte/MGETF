@@ -359,7 +359,3 @@ export const ETF_TOP_HOLDINGS: Readonly<Record<string, readonly string[]>> = {
   INDA: ['HDFC', 'RELIANCE', 'ICICI'],
   VGK: ['ASML', 'NVO', 'SAP'],
 };
-
-export function getEtfTopHoldings(ticker: string): readonly string[] {
-  return ETF_TOP_HOLDINGS[ticker.trim().toUpperCase()] ?? [];
-}
