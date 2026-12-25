@@ -4,11 +4,11 @@
       "id": "dgs10",
       "fred_id": "DGS10",
       "name_zh": "10Y 美债名义收益率",
-      "value": 4.98,
+      "value": 5.02,
       "unit": "%",
-      "chg_5d": 0.1,
-      "chg_20d": -0.06,
-      "obs_date": "2026-12-18",
+      "chg_5d": 0.18,
+      "chg_20d": 0.1,
+      "obs_date": "2026-12-22",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -17,11 +17,11 @@
       "id": "dgs2",
       "fred_id": "DGS2",
       "name_zh": "2Y 美债名义收益率",
-      "value": 4.81,
+      "value": 4.85,
       "unit": "%",
-      "chg_5d": 0.07,
-      "chg_20d": 0.05,
-      "obs_date": "2026-12-18",
+      "chg_5d": 0.18,
+      "chg_20d": 0.22,
+      "obs_date": "2026-12-22",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -30,11 +30,11 @@
       "id": "t10y2y",
       "fred_id": "T10Y2Y",
       "name_zh": "10Y-2Y 期限利差",
-      "value": 0.16,
+      "value": 0.19,
       "unit": "%",
-      "chg_5d": 0.02,
-      "chg_20d": -0.13,
-      "obs_date": "2026-12-21",
+      "chg_5d": 0.01,
+      "chg_20d": -0.05,
+      "obs_date": "2026-12-24",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -43,11 +43,11 @@
       "id": "dfii10",
       "fred_id": "DFII10",
       "name_zh": "10Y TIPS 实际利率",
-      "value": 2.84,
+      "value": 2.86,
       "unit": "%",
-      "chg_5d": 0.05,
-      "chg_20d": -0.04,
-      "obs_date": "2026-12-18",
+      "chg_5d": 0.09,
+      "chg_20d": 0.07,
+      "obs_date": "2026-12-22",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -56,11 +56,11 @@
       "id": "t10yie",
       "fred_id": "T10YIE",
       "name_zh": "10Y 盈亏平衡通胀预期",
-      "value": 2.15,
+      "value": 2.17,
       "unit": "%",
-      "chg_5d": 0.07,
-      "chg_20d": 0.0,
-      "obs_date": "2026-12-21",
+      "chg_5d": 0.04,
+      "chg_20d": 0.05,
+      "obs_date": "2026-12-24",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -69,11 +69,11 @@
       "id": "hy_oas",
       "fred_id": "BAMLH0A0HYM2",
       "name_zh": "高收益债信用利差 (HY OAS)",
-      "value": 3.65,
+      "value": 3.55,
       "unit": "%",
-      "chg_5d": -0.15,
-      "chg_20d": -0.11,
-      "obs_date": "2026-12-18",
+      "chg_5d": -0.34,
+      "chg_20d": -0.22,
+      "obs_date": "2026-12-23",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -82,36 +82,26 @@
       "id": "nfci",
       "fred_id": "NFCI",
       "name_zh": "芝加哥联储金融条件 (NFCI)",
-      "value": -0.43,
+      "value": -0.44,
       "unit": "index",
-      "chg_5d": -0.0,
-      "chg_20d": 0.0,
-      "obs_date": "2026-12-11",
+      "chg_5d": -0.01,
+      "chg_20d": -0.01,
+      "obs_date": "2026-12-18",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
     }
   },
   "index_refs": {
-    "^VIX": 17.0,
-    "^TNX": 5.01,
-    "^IRX": 4.3
+    "^VIX": 14.82,
+    "^TNX": 5.03,
+    "^IRX": 4.33
   },
   "ici_weeks": [
     {
-      "week_ending": "2026-11-18",
-      "equity_domestic": 38005.0,
-      "equity_world": 17864.0,
-      "bond_taxable": -4679.0,
-      "bond_muni": -439.0,
-      "commodity": 289.0,
-      "hybrid": -3290.0,
-      "total": 47749.0
-    },
-    {
       "week_ending": "2026-11-24",
-      "equity_domestic": -637.0,
-      "equity_world": -7859.0,
+      "equity_domestic": -639.0,
+      "equity_world": -7857.0,
       "bond_taxable": -5247.0,
       "bond_muni": 1024.0,
       "commodity": -3080.0,
@@ -120,8 +110,8 @@
     },
     {
       "week_ending": "2026-12-02",
-      "equity_domestic": 7040.0,
-      "equity_world": 2604.0,
+      "equity_domestic": 7038.0,
+      "equity_world": 2606.0,
       "bond_taxable": -7237.0,
       "bond_muni": -2996.0,
       "commodity": 75.0,
@@ -130,50 +120,40 @@
     },
     {
       "week_ending": "2026-12-09",
-      "equity_domestic": 1792.0,
-      "equity_world": -4825.0,
-      "bond_taxable": -2723.0,
-      "bond_muni": -1918.0,
+      "equity_domestic": 1800.0,
+      "equity_world": -4824.0,
+      "bond_taxable": -2724.0,
+      "bond_muni": -1898.0,
       "commodity": 627.0,
-      "hybrid": -4106.0,
-      "total": -11153.0
+      "hybrid": -4104.0,
+      "total": -11122.0
+    },
+    {
+      "week_ending": "2026-12-16",
+      "equity_domestic": -3586.0,
+      "equity_world": -510.0,
+      "bond_taxable": -10370.0,
+      "bond_muni": -2975.0,
+      "commodity": -1911.0,
+      "hybrid": -3190.0,
+      "total": -22541.0
     }
   ],
   "farside": {
     "btc": {
-      "flow_1d": -114.6,
-      "flow_5d": -723.8,
+      "flow_1d": 146.0,
+      "flow_5d": -115.5,
       "top_funds": [
         {
           "ticker": "FBTC",
-          "flow_1d": -100.8
-        },
-        {
-          "ticker": "TBIT",
-          "flow_1d": -23.5
-        },
-        {
-          "ticker": "BTC",
-          "flow_1d": 8.7
+          "flow_1d": 140.8
         },
         {
           "ticker": "BITB",
-          "flow_1d": 1.0
+          "flow_1d": 5.2
         }
       ],
       "series_10d": [
-        {
-          "date": "2026-12-08",
-          "total": 418.2
-        },
-        {
-          "date": "2026-12-09",
-          "total": 177.1
-        },
-        {
-          "date": "2026-12-10",
-          "total": -40.8
-        },
         {
           "date": "2026-12-11",
           "total": -197.2
@@ -200,37 +180,33 @@
         },
         {
           "date": "2026-12-21",
-          "total": -114.6
+          "total": -216.6
+        },
+        {
+          "date": "2026-12-22",
+          "total": -77.3
+        },
+        {
+          "date": "2026-12-23",
+          "total": 19.8
+        },
+        {
+          "date": "2026-12-24",
+          "total": 146.0
         }
       ]
     },
-    "btc_date": "2026-12-21",
+    "btc_date": "2026-12-24",
     "eth": {
-      "flow_1d": 12.0,
-      "flow_5d": 106.2,
+      "flow_1d": 36.4,
+      "flow_5d": 59.8,
       "top_funds": [
         {
           "ticker": "ETH",
-          "flow_1d": 6.2
-        },
-        {
-          "ticker": "FETH",
-          "flow_1d": 5.8
+          "flow_1d": 36.4
         }
       ],
       "series_10d": [
-        {
-          "date": "2026-12-08",
-          "total": -10.3
-        },
-        {
-          "date": "2026-12-09",
-          "total": 6.1
-        },
-        {
-          "date": "2026-12-10",
-          "total": 19.1
-        },
         {
           "date": "2026-12-11",
           "total": -3.0
@@ -257,10 +233,22 @@
         },
         {
           "date": "2026-12-21",
-          "total": 12.0
+          "total": 26.6
+        },
+        {
+          "date": "2026-12-22",
+          "total": -32.5
+        },
+        {
+          "date": "2026-12-23",
+          "total": -13.7
+        },
+        {
+          "date": "2026-12-24",
+          "total": 36.4
         }
       ]
     },
-    "eth_date": "2026-12-21"
+    "eth_date": "2026-12-24"
   }
 }
