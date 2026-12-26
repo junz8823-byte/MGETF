@@ -1,0 +1,17 @@
+{
+  "name": "mgetf-desktop",
+  "private": true,
+  "version": "1.0.1",
+  "description": "MGETF 美股核心 ETF 监控看板桌面端",
+  "author": "junz8823-byte",
+  "license": "MIT",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "tauri icon assets/app-icon.png"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.10.0"
+  }
+}

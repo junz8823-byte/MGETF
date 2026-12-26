@@ -3,6 +3,11 @@ web/public/data/
 web/dist/
 web/node_modules/
 
+# Desktop (Tauri v2) build artifacts
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/schemas/
+
 # Python virtualenvs & caches
 pipeline/.venv/
 .venv/

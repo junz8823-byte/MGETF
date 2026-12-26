@@ -1,0 +1,220 @@
+name: Build & Release Desktop (Windows)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: Build Windows Desktop Installers (x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Verify versions and icon assets
+        id: version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $tauriConf = Get-Content -LiteralPath "desktop/src-tauri/tauri.conf.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          $pkgJson   = Get-Content -LiteralPath "desktop/package.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          $cargoToml = Get-Content -LiteralPath "desktop/src-tauri/Cargo.toml" -Raw -Encoding UTF8
+
+          $cargoMatch = [regex]::Match($cargoToml, '(?ms)^\[package\].*?^\s*version\s*=\s*"([^"]+)"')
+          if (-not $cargoMatch.Success) {
+            throw "Failed to parse [package].version from desktop/src-tauri/Cargo.toml"
+          }
+
+          $tauriVersion = [string]$tauriConf.version
+          $pkgVersion   = [string]$pkgJson.version
+          $cargoVersion = $cargoMatch.Groups[1].Value
+
+          Write-Host "tauri.conf.json version : $tauriVersion"
+          Write-Host "package.json    version : $pkgVersion"
+          Write-Host "Cargo.toml      version : $cargoVersion"
+
+          if ($tauriVersion -ne $cargoVersion -or $tauriVersion -ne $pkgVersion) {
+            throw "Version mismatch! tauri.conf.json=$tauriVersion, Cargo.toml=$cargoVersion, desktop/package.json=$pkgVersion"
+          }
+
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tagName = "${{ github.ref_name }}"
+            $tagVersion = $tagName -replace '^v', ''
+            Write-Host "Git tag         version : $tagVersion (tag: $tagName)"
+            if ($tagVersion -ne $tauriVersion) {
+              throw "Tag version ($tagName -> $tagVersion) does not match Cargo.toml / tauri.conf.json ($tauriVersion)!"
+            }
+          }
+
+          $requiredIcons = @(
+            "desktop/assets/app-icon.png",
+            "desktop/src-tauri/icons/icon.ico",
+            "desktop/src-tauri/icons/32x32.png",
+            "desktop/src-tauri/icons/128x128.png",
+            "desktop/src-tauri/icons/128x128@2x.png"
+          )
+          foreach ($icon in $requiredIcons) {
+            if (-not (Test-Path -LiteralPath $icon)) {
+              throw "Pre-generated icon asset missing: $icon"
+            }
+          }
+
+          "version=$tauriVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Install desktop CLI dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Run Rust unit tests
+        working-directory: desktop/src-tauri
+        run: cargo test --locked
+
+      - name: Build Windows installers (NSIS & MSI)
+        working-directory: desktop
+        run: npx tauri build --bundles msi,nsis
+
+      - name: Print MGETF.exe VersionInfo for verification
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exePath = "desktop/src-tauri/target/release/MGETF.exe"
+          if (-not (Test-Path -LiteralPath $exePath)) {
+            throw "Built executable not found: $exePath"
+          }
+          Write-Host "=== MGETF.exe VersionInfo ==="
+          $vi = (Get-Item -LiteralPath $exePath).VersionInfo
+          $vi | Format-List FileName, ProductName, FileDescription, FileVersion, ProductVersion, CompanyName, LegalCopyright, OriginalFilename, InternalName
+
+      - name: Verify installers and generate UTF-8 (no BOM) SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ steps.version.outputs.version }}"
+
+          $nsisName = "MGETF_${version}_x64-setup.exe"
+          $msiName  = "MGETF_${version}_x64_zh-CN.msi"
+          $nsisPath = "desktop/src-tauri/target/release/bundle/nsis/$nsisName"
+          $msiPath  = "desktop/src-tauri/target/release/bundle/msi/$msiName"
+
+          foreach ($path in @($nsisPath, $msiPath)) {
+            if (-not (Test-Path -LiteralPath $path)) {
+              Write-Host "Listing bundle directory for diagnostics:"
+              Get-ChildItem -Path "desktop/src-tauri/target/release/bundle" -Recurse -ErrorAction SilentlyContinue | Format-Table FullName, Length
+              throw "Required installer asset missing: $path"
+            }
+          }
+
+          $stageDir = Join-Path (Get-Location) "release-assets"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+          Copy-Item -LiteralPath $nsisPath -Destination $stageDir
+          Copy-Item -LiteralPath $msiPath -Destination $stageDir
+
+          $sumLines = foreach ($fileName in @($nsisName, $msiName)) {
+            $hash = (Get-FileHash -LiteralPath (Join-Path $stageDir $fileName) -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $fileName"
+          }
+          $sumsText = ($sumLines -join "`n") + "`n"
+          $sumsPath = Join-Path $stageDir "SHA256SUMS.txt"
+
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          [System.IO.File]::WriteAllText($sumsPath, $sumsText, $utf8NoBom)
+
+          $rawBytes = [System.IO.File]::ReadAllBytes($sumsPath)
+          if ($rawBytes.Length -ge 3 -and $rawBytes[0] -eq 0xEF -and $rawBytes[1] -eq 0xBB -and $rawBytes[2] -eq 0xBF) {
+            throw "SHA256SUMS.txt must not contain a UTF-8 BOM!"
+          }
+
+          Write-Host "=== Staged release assets ==="
+          Get-ChildItem -LiteralPath $stageDir | Format-Table Name, Length
+          Write-Host "=== SHA256SUMS.txt ==="
+          Get-Content -LiteralPath $sumsPath
+
+      - name: Upload dry-run / build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: MGETF-${{ steps.version.outputs.version }}-windows-x64
+          path: |
+            release-assets/MGETF_${{ steps.version.outputs.version }}_x64-setup.exe
+            release-assets/MGETF_${{ steps.version.outputs.version }}_x64_zh-CN.msi
+            release-assets/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Prepare GitHub Release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ steps.version.outputs.version }}"
+          $notes = @"
+          ## MGETF v${version} Windows 桌面端
+
+          MGETF 美股核心 ETF 监控看板桌面端（基于 Tauri v2 + WebView2），覆盖 **128 只 ETF + 3 只宏观指数（共 131 标的）**，集 K 线量化信号、全景热力轮动、定投估值池与宏观温度追踪于一体。
+
+          ### 安装包说明（Windows x64）
+          - **``MGETF_${version}_x64-setup.exe``（NSIS 安装包，推荐）**：简体中文向导，当前用户安装（**免管理员 UAC 权限**），自动检测并按需引导安装 WebView2 Runtime。
+          - **``MGETF_${version}_x64_zh-CN.msi``（MSI 安装包）**：简体中文标准企业安装包，系统级安装（**需要管理员 UAC 权限**），已固定 WiX ``upgradeCode`` 便于后续版本平滑覆盖升级。
+          - **``SHA256SUMS.txt``**：安装包 SHA-256 校验清单（UTF-8 无 BOM）。
+
+          ### v${version} 主要改进
+          - **外链与实时图表体验优化**：新闻、TradingView 完整图表等外部链接自动调用系统默认浏览器打开并阻止弹窗，同时完整放行站内页面与 TradingView 实时图表内嵌组件。
+          - **托盘与窗口状态防护**：支持系统托盘常驻与单实例唤醒；窗口位置记忆排除隐藏状态并自动校验多屏可见范围，避免托盘隐藏退出或断开外接显示器后下次启动看不到窗口。
+          - **右键强制刷新与安全收敛**：远程看板右键菜单与刷新快捷键支持绕过 HTTP 缓存强制刷新最新行情数据（保留本地自选股），且未对远程页面暴露高危桌面 IPC 权限。
+          - **Windows 10 / 11 视觉适配**：采用深色主题启动页与窗口背景；Windows 11 自动启用深色标题栏，Windows 10 保持原生系统标题栏并自然衔接深色看盘界面。
+
+          ### v1.0.0 老用户升级提示（重要）
+          > 如您此前安装过 **v1.0.0**，升级前请先在旧版看板内通过 **同步 / 导出功能导出 JSON 备份自选股与个人配置**，随后在系统「应用和功能」中**卸载 v1.0.0 旧版**，再安装本 v${version} 版本并按需导入备份。
+
+          ### 安装校验（PowerShell）
+          ``````powershell
+          Get-FileHash .\MGETF_${version}_x64-setup.exe -Algorithm SHA256
+          Get-FileHash .\MGETF_${version}_x64_zh-CN.msi -Algorithm SHA256
+          ``````
+          "@
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) "release-notes.md"), $notes + "`n", $utf8NoBom)
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: MGETF v${{ steps.version.outputs.version }}
+          body_path: release-notes.md
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/MGETF_${{ steps.version.outputs.version }}_x64-setup.exe
+            release-assets/MGETF_${{ steps.version.outputs.version }}_x64_zh-CN.msi
+            release-assets/SHA256SUMS.txt
