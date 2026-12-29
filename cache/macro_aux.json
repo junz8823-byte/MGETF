@@ -4,11 +4,11 @@
       "id": "dgs10",
       "fred_id": "DGS10",
       "name_zh": "10Y 美债名义收益率",
-      "value": 5.02,
+      "value": 5.04,
       "unit": "%",
-      "chg_5d": 0.18,
-      "chg_20d": 0.1,
-      "obs_date": "2026-12-22",
+      "chg_5d": 0.05,
+      "chg_20d": 0.19,
+      "obs_date": "2026-12-24",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -19,9 +19,9 @@
       "name_zh": "2Y 美债名义收益率",
       "value": 4.85,
       "unit": "%",
-      "chg_5d": 0.18,
-      "chg_20d": 0.22,
-      "obs_date": "2026-12-22",
+      "chg_5d": 0.04,
+      "chg_20d": 0.24,
+      "obs_date": "2026-12-24",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -32,9 +32,9 @@
       "name_zh": "10Y-2Y 期限利差",
       "value": 0.19,
       "unit": "%",
-      "chg_5d": 0.01,
-      "chg_20d": -0.05,
-      "obs_date": "2026-12-24",
+      "chg_5d": 0.02,
+      "chg_20d": -0.06,
+      "obs_date": "2026-12-28",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -43,11 +43,11 @@
       "id": "dfii10",
       "fred_id": "DFII10",
       "name_zh": "10Y TIPS 实际利率",
-      "value": 2.86,
+      "value": 2.87,
       "unit": "%",
-      "chg_5d": 0.09,
-      "chg_20d": 0.07,
-      "obs_date": "2026-12-22",
+      "chg_5d": 0.01,
+      "chg_20d": 0.14,
+      "obs_date": "2026-12-24",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -58,9 +58,9 @@
       "name_zh": "10Y 盈亏平衡通胀预期",
       "value": 2.17,
       "unit": "%",
-      "chg_5d": 0.04,
-      "chg_20d": 0.05,
-      "obs_date": "2026-12-24",
+      "chg_5d": 0.03,
+      "chg_20d": 0.02,
+      "obs_date": "2026-12-28",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -69,11 +69,11 @@
       "id": "hy_oas",
       "fred_id": "BAMLH0A0HYM2",
       "name_zh": "高收益债信用利差 (HY OAS)",
-      "value": 3.55,
+      "value": 3.53,
       "unit": "%",
-      "chg_5d": -0.34,
-      "chg_20d": -0.22,
-      "obs_date": "2026-12-23",
+      "chg_5d": -0.18,
+      "chg_20d": -0.24,
+      "obs_date": "2026-12-24",
       "source": "fred",
       "is_proxy": false,
       "status": "ok"
@@ -93,9 +93,9 @@
     }
   },
   "index_refs": {
-    "^VIX": 14.82,
-    "^TNX": 5.03,
-    "^IRX": 4.33
+    "^VIX": 15.43,
+    "^TNX": 5.04,
+    "^IRX": 4.31
   },
   "ici_weeks": [
     {
@@ -141,23 +141,19 @@
   ],
   "farside": {
     "btc": {
-      "flow_1d": 146.0,
-      "flow_5d": -115.5,
+      "flow_1d": 69.7,
+      "flow_5d": 77.3,
       "top_funds": [
         {
           "ticker": "FBTC",
-          "flow_1d": 140.8
+          "flow_1d": 67.6
         },
         {
-          "ticker": "BITB",
-          "flow_1d": 5.2
+          "ticker": "BTC",
+          "flow_1d": 2.1
         }
       ],
       "series_10d": [
-        {
-          "date": "2026-12-11",
-          "total": -197.2
-        },
         {
           "date": "2026-12-14",
           "total": -293.2
@@ -192,25 +188,25 @@
         },
         {
           "date": "2026-12-24",
-          "total": 146.0
+          "total": 281.7
+        },
+        {
+          "date": "2026-12-28",
+          "total": 69.7
         }
       ]
     },
-    "btc_date": "2026-12-24",
+    "btc_date": "2026-12-28",
     "eth": {
-      "flow_1d": 36.4,
-      "flow_5d": 59.8,
+      "flow_1d": -9.7,
+      "flow_5d": 7.1,
       "top_funds": [
         {
-          "ticker": "ETH",
-          "flow_1d": 36.4
+          "ticker": "ETHE",
+          "flow_1d": -9.7
         }
       ],
       "series_10d": [
-        {
-          "date": "2026-12-11",
-          "total": -3.0
-        },
         {
           "date": "2026-12-14",
           "total": -46.5
@@ -246,9 +242,13 @@
         {
           "date": "2026-12-24",
           "total": 36.4
+        },
+        {
+          "date": "2026-12-28",
+          "total": -9.7
         }
       ]
     },
-    "eth_date": "2026-12-24"
+    "eth_date": "2026-12-28"
   }
 }
