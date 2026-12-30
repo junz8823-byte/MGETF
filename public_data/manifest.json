@@ -1,9 +1,10 @@
 {
   "schema_version": "2.0.1",
-  "build_hash": "c6c7fd4e6c56",
-  "latest_date": "2026-12-28",
-  "generated_at": "2026-12-29T04:44:56Z",
+  "build_hash": "b68816705cc8",
+  "latest_date": "2026-12-29",
+  "generated_at": "2026-12-30T03:35:05Z",
   "available_dates": [
+    "2026-12-29",
     "2026-12-28",
     "2026-12-24",
     "2026-12-21",
